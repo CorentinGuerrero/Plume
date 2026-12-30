@@ -125,8 +125,10 @@
   fetch("https://api.github.com/repos/CorentinGuerrero/Plume/releases/latest")
     .then((r) => (r.ok ? r.json() : Promise.reject()))
     .then((release) => {
-      const file = release.assets.find((a) => a.name.endsWith(".dmg"));
-      if (file) for (const a of document.querySelectorAll("[data-dmg]")) a.href = file.browser_download_url;
+      for (const a of document.querySelectorAll("[data-dmg]")) {
+        const file = release.assets.find((f) => f.name.endsWith("-" + a.dataset.dmg + ".dmg"));
+        if (file) a.href = file.browser_download_url;
+      }
     })
     .catch(() => {});
 }

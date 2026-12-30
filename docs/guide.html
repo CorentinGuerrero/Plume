@@ -29,13 +29,15 @@
 <main id="contenu">
 
 <section id="installer"><h2>Installer</h2>
-<p>Il te faut un Mac Apple Silicon avec macOS 12 ou plus récent. La dictée demande macOS 26.</p>
+<p>Il te faut macOS 12 ou plus récent. La dictée demande macOS 26.</p>
 <ol>
-<li>Télécharge le DMG depuis la <a href="https://github.com/CorentinGuerrero/Plume/releases/latest">dernière version</a>, ouvre-le et glisse Plume dans Applications.</li>
+<li>Télécharge le DMG depuis la <a href="https://github.com/CorentinGuerrero/Plume/releases/latest">dernière version</a> : <b>arm64</b> pour une puce Apple (M1 et suivantes), <b>x64</b> pour un Mac Intel. Le menu  → <b>À propos de ce Mac</b> te dit lequel tu as. Ouvre le DMG et glisse Plume dans Applications.</li>
 <li>Lance Plume. macOS bloque cette première ouverture : ferme le message.</li>
 <li>Ouvre <b>Réglages Système → Confidentialité et sécurité</b>, descends jusqu’à Sécurité, puis clique sur <b>Ouvrir quand même</b>.</li>
 </ol>
 <p>macOS bloque Plume parce qu’elle n’est pas notariée par Apple. N’autorise que le DMG venu des versions officielles.</p>
+<h3>Sur un Mac Intel</h3>
+<p>Apple Intelligence n’y existe pas, et la dictée n’est pas garantie. Tout le reste est prévu pour fonctionner. Cette version est récente : <a href="https://github.com/CorentinGuerrero/Plume/issues">signale ce qui coince</a>.</p>
 <h3>Mettre à jour</h3>
 <p>Plume cherche une nouvelle version au lancement, puis chaque jour, et te propose de la télécharger. Quitte Plume avec <kbd>⌘ Q</kbd>, puis remplace l’application. Tes notes et tes réglages sont conservés.</p>
 </section>
@@ -123,7 +125,7 @@ flowchart TD
 <table>
 <thead><tr><th>Outil</th><th>Ton texte</th><th>Il te faut</th></tr></thead>
 <tbody>
-<tr><td>Apple Intelligence</td><td>Reste sur le Mac</td><td>macOS 26, un Mac compatible, et l’activer dans Réglages Système</td></tr>
+<tr><td>Apple Intelligence</td><td>Reste sur le Mac</td><td>macOS 26, une puce Apple, et l’activer dans Réglages Système</td></tr>
 <tr><td>Ollama</td><td>Reste sur le Mac, sauf modèles signalés « en ligne »</td><td>L’app Ollama ouverte et un modèle téléchargé</td></tr>
 <tr><td>Claude</td><td>Part chez Anthropic</td><td>Claude Code, connecté</td></tr>
 <tr><td>Codex</td><td>Part chez OpenAI</td><td>Codex CLI, connecté</td></tr>
