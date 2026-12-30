@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guide de Plume</title>
+<meta name="description" content="Installer Plume, écrire, dicter, relier ses notes, utiliser une IA et synchroniser avec GitHub.">
+<meta name="theme-color" content="#c63d4a">
+<meta property="og:title" content="Guide de Plume">
+<meta property="og:image" content="https://corentinguerrero.github.io/Plume/partage.png">
+<link rel="icon" href="icone.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<header>
+  <a class="logo" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 17 7M6 18v-6l8-8a5 5 0 0 1 7 7l-3 3h-5l2 2-2 2Z"/></svg>Plume</a>
+  <a class="get" href="./#installer">Télécharger</a>
+</header>
+<div class="top">
+  <h1>Guide de Plume</h1>
+  <label for="find">Chercher dans le guide</label>
+  <input id="find" type="search" placeholder="cadenas, tableau, dicter…" autocomplete="off">
+  <p id="found" role="status"></p>
+</div>
+<div class="book">
+<nav id="toc" aria-label="Sommaire"></nav>
+<main id="contenu">
+
+<section id="installer"><h2>Installer</h2>
+<p>Il te faut un Mac Apple Silicon avec macOS 12 ou plus récent. La dictée demande macOS 26.</p>
+<ol>
+<li>Télécharge le DMG depuis la <a href="https://github.com/CorentinGuerrero/Plume/releases/latest">dernière version</a>, ouvre-le et glisse Plume dans Applications.</li>
+<li>Lance Plume. macOS bloque cette première ouverture : ferme le message.</li>
+<li>Ouvre <b>Réglages Système → Confidentialité et sécurité</b>, descends jusqu’à Sécurité, puis clique sur <b>Ouvrir quand même</b>.</li>
+</ol>
+<p>macOS bloque Plume parce qu’elle n’est pas notariée par Apple. N’autorise que le DMG venu des versions officielles.</p>
+<h3>Mettre à jour</h3>
+<p>Plume cherche une nouvelle version au lancement, puis chaque jour, et te propose de la télécharger. Quitte Plume avec <kbd>⌘ Q</kbd>, puis remplace l’application. Tes notes et tes réglages sont conservés.</p>
+</section>
+
+<section id="ecrire"><h2>Écrire</h2>
+<p><kbd>⌘ N</kbd> crée une note. Sa première ligne sert de titre. Tout s’enregistre tout seul, dans de simples fichiers Markdown.</p>
+<p>Titres, gras, italique, citations et code se mettent en forme pendant la frappe. Les signes Markdown réapparaissent sur la ligne où tu écris. <b>Aperçu</b> montre le résultat final.</p>
+<ul>
+<li>Clique sur une case pour cocher une tâche. Entrée continue une liste.</li>
+<li>Tab décale une liste vers la droite, <kbd>⇧ Tab</kbd> la ramène.</li>
+<li><kbd>⌘ ⇧ F</kbd> masque les colonnes pour écrire au calme. Échap les réaffiche.</li>
+</ul>
+<h3>Tableaux</h3>
+<p>Le bouton tableau insère une grille. Clique dans une cellule pour la modifier, Tab pour passer à la suivante, Entrée pour descendre. Les boutons sous le tableau ajoutent ou suppriment des lignes et des colonnes. <b>MD</b> affiche le Markdown brut.</p>
+<h3>Images</h3>
+<p>Colle une capture avec <kbd>⌘ V</kbd>, dépose un fichier ou utilise le bouton image. PNG, JPEG, GIF et WebP, jusqu’à 12 Mo.</p>
+<h3>Schémas</h3>
+<p>Le bouton schéma insère un bloc Mermaid. Le dessin apparaît dessous pendant que tu écris.</p>
+<pre><code>```mermaid
+flowchart TD
+  A[Idée] --&gt; B{Utile ?}
+  B --&gt;|Oui| C[Écrire]
+  B --&gt;|Non| D[Oublier]
+```</code></pre>
+<h3>Export PDF</h3>
+<p><kbd>⌘ P</kbd> enregistre la note au format A4, avec ses images et ses schémas. Les images restées en ligne ne sont pas incluses.</p>
+</section>
+
+<section id="capture"><h2>Capture rapide</h2>
+<p><kbd>⌃ ⌥ Espace</kbd> ouvre une petite barre par-dessus n’importe quelle app. Écris, puis Entrée : elle disparaît et tu reprends où tu en étais.</p>
+<img src="guide-barre.webp" width="1280" height="216" alt="La barre de capture, avec le micro, le texte, la destination, le cadenas et le bouton Enregistrer." loading="lazy">
+<ul>
+<li>Appuie une seconde fois sur le raccourci pour dicter.</li>
+<li><kbd>⇧ Entrée</kbd> va à la ligne. Échap annule et efface.</li>
+<li>Clique ailleurs : la barre se cache et garde ton texte.</li>
+</ul>
+<h3>Où va le texte ?</h3>
+<p>Dans la <b>note du jour</b>, précédé de l’heure. Tu la trouves dans le dossier <b>Journal</b> de la barre latérale. Tu peux la renommer ou la déplacer, les captures la suivent. La barre propose aussi <b>Nouvelle note</b>.</p>
+<p>Avec le cadenas, la capture va dans une note du jour séparée, qui reste sur ce Mac.</p>
+<h3>Plume reste ouverte</h3>
+<p>Fermer la fenêtre laisse Plume dans la barre des menus, pour que le raccourci réponde toujours. <kbd>⌘ Q</kbd> quitte vraiment. Le raccourci se change dans les réglages, où tout se coupe aussi.</p>
+</section>
+
+<section id="dicter"><h2>Dicter</h2>
+<p>Dans une note, clique sur le micro ou utilise <kbd>⌘ ⇧ D</kbd>, parle, puis <b>Terminer</b>. macOS transcrit sur ton Mac et l’enregistrement est effacé aussitôt.</p>
+<p><b>Mettre en forme</b> corrige la ponctuation avec Apple Intelligence ou un modèle Ollama local.</p>
+<p>Si le micro est refusé, autorise Plume dans <b>Réglages Système → Confidentialité et sécurité → Microphone</b>.</p>
+</section>
+
+<section id="ranger"><h2>Ranger et retrouver</h2>
+<p><kbd>⌘ K</kbd> cherche dans tout le texte de tes notes.</p>
+<ul>
+<li><b>Dossiers</b> : clique sur le +, écris le nom, valide. Survole un dossier pour le renommer, le verrouiller ou le supprimer. Glisse une note dessus pour la déplacer.</li>
+<li><b>Étiquettes</b> : écris <code>#projet</code> dans le texte, puis clique dessus dans la barre latérale pour filtrer.</li>
+<li><b>Favoris</b> : clique sur l’étoile de la note.</li>
+</ul>
+<h3>Corbeille</h3>
+<p>Les notes supprimées y attendent. Tu peux les relire, les restaurer dans leur dossier ou les effacer pour de bon. Supprimer un dossier y envoie toutes ses notes.</p>
+<h3>Historique</h3>
+<p>L’horloge, en haut de la note, montre une version par synchronisation, avec les différences. Sans dépôt GitHub, il n’y a pas d’historique.</p>
+</section>
+
+<section id="relier"><h2>Relier les notes</h2>
+<p>Tape <code>[[</code> puis quelques lettres pour citer une autre note. <kbd>⌘ clic</kbd> ouvre le lien. Renommer une note met à jour les liens qui pointent vers elle.</p>
+<p><code>[[Note#</code> vise un titre ou un paragraphe précis. La syntaxe est celle d’Obsidian.</p>
+<p>Sous le texte, tu vois les notes citées et celles qui te citent. <b>À relier ?</b> propose des notes sur le même sujet : clique pour ajouter le lien, ou sur × pour l’écarter.</p>
+<h3>Le graphe</h3>
+<p><kbd>⌘ ⇧ G</kbd> dessine tes notes et leurs liens. Clique sur un point pour ouvrir la note, fais glisser pour te déplacer, zoome avec la molette.</p>
+</section>
+
+<section id="cadenas"><h2>Garder une note sur ce Mac</h2>
+<p>Le cadenas exclut une note ou un dossier de GitHub, des IA en ligne et des outils connectés. Il est en haut de la note, à côté de <b>Nouvelle note</b>, et au survol d’un dossier.</p>
+<ul>
+<li>Verrouiller un dossier couvre ses sous-dossiers et ses futures notes.</li>
+<li>Si la note était déjà sur GitHub, sa copie en est retirée à la prochaine synchronisation. Sur tes autres appareils, elle part dans la Corbeille.</li>
+<li>Une image utilisée aussi par une note synchronisée reste sur GitHub.</li>
+</ul>
+<h3>Ce que le cadenas ne fait pas</h3>
+<p>Il ne chiffre pas le fichier sur ton Mac. Et les versions envoyées avant de verrouiller restent dans l’historique du dépôt. Pour les effacer vraiment, connecte Plume à un nouveau dépôt privé, puis supprime l’ancien.</p>
+</section>
+
+<section id="ia"><h2>Écrire avec une IA</h2>
+<p><kbd>⌘ J</kbd> ouvre l’assistant. Choisis un outil, puis un modèle. Seuls les outils installés sur ton Mac apparaissent.</p>
+<img src="guide-ia.webp" width="2720" height="1682" alt="L’assistant ouvert à droite d’une note, avec un résumé proposé par Apple Intelligence." loading="lazy">
+<table>
+<thead><tr><th>Outil</th><th>Ton texte</th><th>Il te faut</th></tr></thead>
+<tbody>
+<tr><td>Apple Intelligence</td><td>Reste sur le Mac</td><td>macOS 26, un Mac compatible, et l’activer dans Réglages Système</td></tr>
+<tr><td>Ollama</td><td>Reste sur le Mac, sauf modèles signalés « en ligne »</td><td>L’app Ollama ouverte et un modèle téléchargé</td></tr>
+<tr><td>Claude</td><td>Part chez Anthropic</td><td>Claude Code, connecté</td></tr>
+<tr><td>Codex</td><td>Part chez OpenAI</td><td>Codex CLI, connecté</td></tr>
+<tr><td>Copilot</td><td>Part chez GitHub</td><td>Copilot CLI, connecté</td></tr>
+</tbody></table>
+<p>Sélectionne un passage, ou rien pour toute la note, puis choisis <b>Relire</b>, <b>Enrichir</b>, <b>Résumer</b> ou <b>Titre et #</b>. Le champ libre sert à une demande, à un sujet de note ou à une question.</p>
+<p><b>Demander au carnet</b> cherche dans toutes tes notes et cite ses sources. Clique sur un numéro pour ouvrir la note.</p>
+<p>L’IA ne modifie jamais une note seule : relis, puis choisis <b>Remplacer</b>, <b>Insérer dessous</b> ou <b>Nouvelle note</b>. <kbd>⌘ Z</kbd> annule. Une IA peut se tromper, surtout un petit modèle local.</p>
+<h3>Ce qui est masqué</h3>
+<p>Avant un envoi en ligne, Plume remplace les e-mails, téléphones, IBAN, cartes, mots de passe, clés et noms de personnes par des repères comme <code>⟦Personne 1⟧</code>, puis remet les vraies valeurs dans la réponse. Une fenêtre te montre le texte exact. La détection peut manquer quelque chose : pour un vrai secret, utilise le cadenas.</p>
+<h3>Consulter tes notes depuis Claude Code ou Codex</h3>
+<p>Dans les réglages, active <b>Laisser ces outils consulter le carnet</b>, puis <b>Connecter</b>. Ils peuvent chercher et lire, jamais modifier. Les notes à cadenas sont exclues. Cet accès est coupé par défaut.</p>
+</section>
+
+<section id="github"><h2>Synchroniser avec GitHub</h2>
+<p>C’est facultatif. Il te faut Git (<code>xcode-select --install</code>) et <a href="https://cli.github.com">GitHub CLI</a>.</p>
+<ol>
+<li>Clique sur <b>Connecter GitHub</b>, puis <b>Se connecter à GitHub</b>. Saisis dans le navigateur le code affiché.</li>
+<li>Choisis un dépôt privé ou crée-en un. Les personnes qui ont accès au dépôt peuvent lire tes notes synchronisées.</li>
+<li>Sur un autre Mac, choisis le même dépôt.</li>
+</ol>
+<p>Plume synchronise au démarrage, après 8 secondes sans saisie, puis toutes les deux minutes. <kbd>⌘ S</kbd> lance l’envoi tout de suite. Attends « Synchronisé » avant de changer de Mac.</p>
+<p>Si deux Mac modifient la même note, Plume garde les deux textes dans des notes séparées.</p>
+</section>
+
+<section id="importer"><h2>Importer</h2>
+<p><kbd>⌘ ⇧ I</kbd> ouvre l’import. Colle l’adresse d’un article, d’un dépôt GitHub ou d’un fichier Markdown, ou choisis des fichiers ou un dossier entier de ton Mac. Vérifie l’aperçu avant de valider : rien n’est écrasé.</p>
+<p>Une page qui demande une connexion peut donner un résultat incomplet. Un lot accepte jusqu’à 500 notes.</p>
+</section>
+
+<section id="raccourcis"><h2>Raccourcis</h2>
+<table class="keys">
+<tbody>
+<tr><td><kbd>⌃ ⌥ Espace</kbd></td><td>Capture rapide, depuis n’importe quelle app</td></tr>
+<tr><td><kbd>⌘ N</kbd></td><td>Nouvelle note</td></tr>
+<tr><td><kbd>⌘ K</kbd></td><td>Rechercher</td></tr>
+<tr><td><kbd>⌘ J</kbd></td><td>Assistant IA</td></tr>
+<tr><td><kbd>⌘ ⇧ D</kbd></td><td>Dicter</td></tr>
+<tr><td><kbd>⌘ ⇧ G</kbd></td><td>Graphe</td></tr>
+<tr><td><kbd>⌘ ⇧ I</kbd></td><td>Importer</td></tr>
+<tr><td><kbd>⌘ ⇧ F</kbd></td><td>Écrire sans les colonnes</td></tr>
+<tr><td><kbd>⌘ B</kbd> <kbd>⌘ I</kbd></td><td>Gras, italique</td></tr>
+<tr><td><kbd>⌘ P</kbd></td><td>Exporter en PDF</td></tr>
+<tr><td><kbd>⌘ S</kbd></td><td>Enregistrer et synchroniser</td></tr>
+<tr><td><kbd>⌘ ⌫</kbd></td><td>Supprimer la note, quand le curseur n’est pas dans un texte</td></tr>
+<tr><td><kbd>⌘ ,</kbd></td><td>Réglages</td></tr>
+</tbody></table>
+</section>
+
+<section id="fichiers"><h2>Où sont mes notes ?</h2>
+<p>Dans ce dossier, que Plume ouvre dans le Finder quand tu cliques sur le nom du dossier, en haut de la note :</p>
+<pre><code>~/Library/Application Support/Plume/Notes</code></pre>
+<p>Ce sont des fichiers Markdown, lisibles sans Plume. Leur nom est un identifiant, pour qu’un changement de titre ne casse rien.</p>
+<p>Une question ou un problème ? <a href="https://github.com/CorentinGuerrero/Plume/issues">Écris-le ici</a>, sans y coller de note privée.</p>
+</section>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>
