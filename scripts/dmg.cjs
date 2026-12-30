@@ -5,9 +5,9 @@ const { createHash } = require("node:crypto");
 const { version } = require("../package.json");
 if (process.platform !== "darwin")
   throw Error("La création du DMG nécessite macOS.");
-const dist = path.resolve(__dirname, "..", "dist");
+const { arch, dist } = require("./arch.cjs");
 const app = path.join(dist, "Plume.app");
-const name = "Plume-" + version + "-" + process.arch + ".dmg";
+const name = "Plume-" + version + "-" + arch + ".dmg";
 const stage = fs.mkdtempSync(path.join(dist, ".dmg-"));
 function run(cmd, ...args) {
   execFileSync(cmd, args, { stdio: "inherit" });
@@ -19,7 +19,7 @@ try {
       throw Error(
         "Définis PLUME_NOTARY_PROFILE pour distribuer la version signée.",
       );
-    const zipName = "Plume-" + version + "-" + process.arch + ".zip";
+    const zipName = "Plume-" + version + "-" + arch + ".zip";
     const zip = path.join(stage, zipName);
     const archive = () => run("ditto", "-c", "-k", "--keepParent", app, zip);
     archive();
@@ -47,7 +47,7 @@ try {
     };
     fs.renameSync(zip, path.join(dist, zipName));
     fs.writeFileSync(
-      path.join(dist, "updates-" + process.arch + ".json"),
+      path.join(dist, "updates-" + arch + ".json"),
       JSON.stringify(
         { currentRelease: version, releases: [{ version, updateTo }] },
         null,

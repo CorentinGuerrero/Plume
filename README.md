@@ -2,7 +2,9 @@
 
 Carnet Markdown pour macOS, avec sauvegarde locale puis synchronisation GitHub facultative.
 
-## Installer Plume sur Mac Apple Silicon
+## Installer Plume
+
+Choisis `arm64` pour un Mac avec une puce Apple (M1 et suivantes), `x64` pour un Mac Intel. Sur Intel, Apple Intelligence n’existe pas et la dictée n’est pas garantie.
 
 Ouvre le DMG de la version souhaitée et glisse Plume dans Applications. Quitte Plume avant de remplacer une ancienne version. Les notes et les réglages sont conservés dans le profil utilisateur. Plume nécessite macOS 12 ou une version ultérieure.
 
@@ -191,9 +193,9 @@ Plume synchronise au démarrage, après 8 secondes sans saisie et toutes les deu
 
 ## Distribuer une version
 
-Sur macOS, `npm run dist:mac` crée l’application, le DMG de l’architecture courante et sa somme SHA-256 dans `dist/`. Pour vérifier l’image de la première version sur Apple Silicon, exécute `cd dist && shasum -a 256 -c Plume-1.0.0-arm64.dmg.sha256`.
+Sur macOS, `npm run dist:mac` crée l’application, le DMG de l’architecture courante et sa somme SHA-256 dans `dist/`. `npm run dist:intel` crée la version Intel dans `dist/x64/`, à partir de l’Electron officiel dont la somme est vérifiée. Pour vérifier l’image de la première version sur Apple Silicon, exécute `cd dist && shasum -a 256 -c Plume-1.0.0-arm64.dmg.sha256`.
 
-Après mise à jour de la version npm et du journal des changements, un tag Git correspondant à la version (par exemple `v1.0.0`) déclenche les tests et la création d’un brouillon GitHub Releases. Vérifie le DMG avant de publier le brouillon. Pour un fork, adapte le champ `repository.url` avant compilation pour que Plume vérifie le bon dépôt.
+Après mise à jour de la version npm et du journal des changements, un tag Git correspondant à la version (par exemple `v1.0.0`) déclenche les tests, construit les versions Apple Silicon et Intel, puis crée un brouillon GitHub Releases ou complète la version si elle existe déjà. Vérifie le DMG avant de publier le brouillon. Pour un fork, adapte le champ `repository.url` avant compilation pour que Plume vérifie le bon dépôt.
 
 Pour activer l’installation automatique sur Mac, compile avec une identité **Developer ID Application** dans `PLUME_SIGN_IDENTITY` et un profil du trousseau pour notarytool dans `PLUME_NOTARY_PROFILE`. La commande de distribution soumet alors l’application à Apple, agrafe le ticket et produit également le ZIP et le flux JSON pour Squirrel.Mac. Remplace les fichiers communautaires du brouillon par le DMG signé au niveau de l’application, sa somme, le ZIP et le JSON de cette même compilation. Adapte les notes de version et conserve cette identité pour les versions suivantes. Le premier passage de la version communautaire à la version signée est manuel.
 

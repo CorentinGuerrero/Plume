@@ -9,6 +9,7 @@
     "test": "npm run build && node --test test/*.test.js",
     "build:mac": "npm run build && node scripts/launch.cjs --build",
     "dist:mac": "npm run build:mac && node scripts/dmg.cjs",
+    "dist:intel": "PLUME_ARCH=x64 npm run dist:mac",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
