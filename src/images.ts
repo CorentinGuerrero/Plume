@@ -4,6 +4,12 @@ import { createHash } from "node:crypto";
 const prefix = "Notes/.plume-images/";
 const filename = /^[a-f0-9]{64}\.(?:png|jpg|gif|webp)$/;
 const limit = 12 * 1024 * 1024;
+const references = (body: string) =>
+  [
+    ...body.matchAll(
+      /\]\(\/Notes\/\.plume-images\/([a-f0-9]{64}\.(?:png|jpg|gif|webp))\)/g,
+    ),
+  ].map((m) => m[1]);
 function identify(bytes: Buffer) {
   if (!bytes.length || bytes.length > limit)
     throw Error("Choisis une image de 12 Mo maximum.");
@@ -61,12 +67,7 @@ class Images {
     remote: Map<string, string>,
     files: Iterable<{ body: string }>,
   ) {
-    const needed = new Set<string>();
-    for (const { body } of files)
-      for (const m of body.matchAll(
-        /\]\(\/Notes\/\.plume-images\/([a-f0-9]{64}\.(?:png|jpg|gif|webp))\)/g,
-      ))
-        needed.add(m[1]);
+    const needed = new Set([...files].flatMap((n) => references(n.body)));
     for (const name of needed) {
       const file = this.file(name),
         oid = remote.get(name);

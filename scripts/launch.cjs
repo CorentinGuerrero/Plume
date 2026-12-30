@@ -24,7 +24,13 @@ function brand(bundle, suffix, id) {
   set("CFBundleIdentifier", id);
   set("CFBundleVersion", version);
   set("CFBundleShortVersionString", version);
-  if (!suffix) set("CFBundleIconFile", "Plume.icns");
+  if (!suffix) {
+    set("CFBundleIconFile", "Plume.icns");
+    set(
+      "NSMicrophoneUsageDescription",
+      "Plume utilise le micro pour la dictée. Le son est transcrit sur ce Mac puis effacé.",
+    );
+  }
   fs.renameSync(
     path.join(contents, "MacOS", "Electron" + suffix),
     path.join(contents, "MacOS", name),
@@ -39,11 +45,29 @@ function isRunning() {
     .includes(path.join(output, "Contents/MacOS", product));
 }
 
+// Names and dictation rely on macOS. Without the Xcode tools, Plume still
+// builds and simply leaves these two functions out.
+function helper() {
+  const file = path.join(root, "build/mac-helper"),
+    source = path.join(root, "scripts/helper.swift");
+  if (
+    fs.existsSync(file) &&
+    fs.statSync(file).mtimeMs > fs.statSync(source).mtimeMs
+  )
+    return;
+  try {
+    run("swiftc", "-O", "-target", process.arch.replace("x64", "x86_64") + "-apple-macos12", source, "-o", file);
+  } catch {
+    fs.rmSync(file, { force: true });
+    console.warn("Dictée et détection des noms absentes : swiftc (macOS 26) est requis.");
+  }
+}
 function build() {
   if (isRunning()) {
     console.error("Plume est ouverte. Quitte-la d’abord (⌘Q), puis relance.");
     process.exit(1);
   }
+  helper();
   const dist = path.dirname(output);
   fs.mkdirSync(dist, { recursive: true });
   const temp = fs.mkdtempSync(path.join(dist, ".build-"));
@@ -95,6 +119,9 @@ function build() {
         .readdirSync(path.join(root, "src"))
         .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
         .map((name) => "build/" + name.slice(0, -3) + ".js"),
+      ...(fs.existsSync(path.join(root, "build/mac-helper"))
+        ? ["build/mac-helper"]
+        : []),
       "style.css",
       "index.html",
       "assets/plume.png",
@@ -104,6 +131,10 @@ function build() {
     ]) {
       fs.cpSync(path.join(root, item), path.join(dest, item), {
         recursive: true,
+        // Mermaid ships many builds. Only the standalone file is used.
+        filter: (file) =>
+          !file.includes("node_modules/mermaid/dist/") ||
+          file.endsWith("/mermaid.min.js"),
       });
     }
     const identity = process.env.PLUME_SIGN_IDENTITY;
@@ -142,6 +173,8 @@ function build() {
         }
       };
       signNested(frameworks);
+      const tool = path.join(dest, "build/mac-helper");
+      if (fs.existsSync(tool)) sign(tool);
       sign(app, true);
     } else run("codesign", "--force", "--deep", "--sign", "-", app);
     run("codesign", "--verify", "--deep", "--strict", app);

@@ -45,7 +45,8 @@ body {
 .focus #rail,
 .focus footer,
 .focus #stamp,
-.focus #chips {
+.focus #chips,
+.focus #links {
   display: none !important;
 }
 .focus {
@@ -1288,4 +1289,693 @@ article td,
 article th {
   vertical-align: top;
   padding: 9px;
+}
+#ai {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 16px 18px 20px;
+  border-left: 1px solid var(--line);
+  background: var(--rail);
+  font-size: 13px;
+}
+body:has(#ai:not([hidden])) {
+  grid-template-columns:
+    clamp(210px, 18vw, 265px) clamp(254px, 24vw, 375px) minmax(0, 1fr)
+    clamp(300px, 26vw, 420px);
+}
+/* Narrower columns first, then no folders: the note is never covered. */
+@media (max-width: 1450px) {
+  body:has(#ai:not([hidden])) {
+    grid-template-columns: 210px 215px minmax(0, 1fr) 310px;
+  }
+  body:has(#ai:not([hidden])) #create kbd {
+    display: none;
+  }
+  body:not(.focus):has(#ai:not([hidden])) :is(#preview, #write) {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 1180px) {
+  body:has(#ai:not([hidden])) {
+    grid-template-columns: 215px minmax(0, 1fr) 300px;
+  }
+  body:has(#ai:not([hidden])) aside {
+    display: none;
+  }
+}
+body.focus:has(#ai:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 420px);
+}
+#aiOpen[aria-pressed="true"] {
+  background: var(--pink);
+  color: var(--accent);
+}
+.aiHead,
+.aiStatus,
+.aiActions,
+#aiApply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.aiHead,
+.aiStatus {
+  justify-content: space-between;
+}
+#aiClose {
+  font-size: 18px;
+}
+.aiPick {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+.aiPick label {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.aiPick select {
+  margin-top: 5px;
+  padding: 8px;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+#aiWhere {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+#aiScope,
+#aiName {
+  display: block;
+  font-size: 12px;
+}
+.aiActions,
+#aiApply {
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+}
+.aiActions button,
+#aiApply button:not(.primary),
+#aiStop {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 7px 11px;
+}
+#aiApply {
+  position: sticky;
+  bottom: -20px;
+  margin: 0 -18px -20px;
+  padding: 12px 18px;
+  background: var(--rail);
+  border-top: 1px solid var(--line);
+}
+#aiApply .primary {
+  padding: 8px 12px;
+}
+#aiAsk {
+  width: 100%;
+  resize: vertical;
+  min-height: 66px;
+  padding: 10px;
+  line-height: 1.5;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#aiAsk:focus {
+  outline: 2px solid var(--accent);
+}
+.aiStatus {
+  min-height: 32px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#aiState {
+  min-width: 0;
+  user-select: text;
+}
+#aiOutput,
+#aiDiff {
+  margin: 10px 0;
+  line-height: 1.6;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+#aiOutput.live,
+#aiDiff {
+  white-space: pre-wrap;
+}
+#aiOutput.live {
+  max-height: 50vh;
+  overflow: auto;
+}
+#aiOutput > :first-child {
+  margin-top: 0;
+}
+#aiOutput :is(img, table) {
+  max-width: 100%;
+}
+#aiOutput pre {
+  white-space: pre-wrap;
+}
+#aiOutput :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+}
+#aiOutput table {
+  border-collapse: collapse;
+}
+#aiDiff {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+#aiDiff summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#aiDiff ins {
+  background: #45af7833;
+  text-decoration: none;
+}
+#aiDiff del {
+  background: #dd57572b;
+}
+.diagramStage {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 1200px;
+  visibility: hidden;
+  font:
+    16px -apple-system,
+    sans-serif;
+}
+.photos.diagram small {
+  display: block;
+  padding: 4px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#aiOutput img.diagram {
+  height: auto;
+}
+
+/* Two-pane windows: trash and note history. */
+#trash,
+#history {
+  width: min(900px, 94vw);
+}
+.paneHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panes {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 20px;
+  height: min(480px, 58vh);
+  margin-top: 16px;
+}
+.paneList,
+.paneRead {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.paneList .localChoice {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.paneList > div {
+  overflow: auto;
+  flex: 1;
+  font-size: 13px;
+  color: var(--muted);
+}
+.paneList [data-name] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  border-radius: 7px;
+}
+.paneList [data-name].active {
+  background: var(--pink);
+}
+.paneList [data-name] button {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: left;
+  padding: 8px 6px;
+  color: var(--ink);
+}
+.paneList [data-name] input {
+  width: auto;
+  flex: none;
+}
+.paneList :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.paneList small {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.paneRead > p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.paneRead > article {
+  flex: 1;
+  width: auto;
+  margin: 0;
+  overflow: auto;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 14px;
+  user-select: text;
+}
+.paneState {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+.paneState:empty {
+  display: none;
+}
+.panes .localChoice,
+.paneHead .localChoice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.panes .localChoice input,
+.paneHead .localChoice input {
+  margin: 0;
+  width: auto;
+}
+#historyPreview {
+  white-space: pre-wrap;
+}
+#historyPreview ins {
+  background: #45af7833;
+  text-decoration: none;
+}
+#historyPreview del {
+  background: #dd57572b;
+}
+.cm-note-link,
+.noteLink {
+  color: var(--accent) !important;
+}
+.noteLink[role] {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.noteLink.missing {
+  opacity: 0.65;
+  text-decoration-style: dashed;
+}
+#links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: min(84%, 740px);
+  max-height: 84px;
+  overflow: auto;
+  margin: 0 auto 8px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+#links button {
+  padding: 4px 9px;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--ink);
+}
+#links button svg {
+  width: 13px;
+}
+.CodeMirror-hints {
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  box-shadow: 0 8px 30px #0003;
+  font:
+    13px -apple-system,
+    sans-serif;
+}
+.CodeMirror-hint {
+  max-width: 420px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+li.CodeMirror-hint-active {
+  background: var(--pink);
+  color: var(--accent);
+}
+.cite {
+  display: inline-block;
+  min-width: 0;
+  margin: 0 2px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--pink);
+  color: var(--accent);
+  font-size: 11px;
+  line-height: 17px;
+}
+.sources {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+}
+.sources .cite {
+  margin: 0;
+  padding: 6px 9px;
+  text-align: left;
+  font-size: 12px;
+}
+.cm-block-mark {
+  opacity: 0.4;
+  font-size: 0.75em;
+}
+.revealed {
+  background: var(--pink);
+  border-radius: 5px;
+}
+.linkHeading::before {
+  content: "# ";
+  opacity: 0.6;
+}
+.linkBlock::before {
+  content: "¶ ";
+  opacity: 0.6;
+}
+.CodeMirror-hints:not(:has(.linkHeading, .linkBlock)):has(.linkTitle)::after {
+  content: "Ajoute # pour viser un titre ou un paragraphe";
+  display: block;
+  padding: 7px 10px 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+#graph {
+  width: 94vw;
+  max-width: none;
+  height: 92vh;
+  max-height: none;
+  padding: 20px 24px 14px;
+}
+#graph[open] {
+  display: flex;
+  flex-direction: column;
+}
+#graph .paneHead {
+  gap: 16px;
+}
+#graph h2 {
+  margin: 0;
+}
+#graphQuery {
+  flex: 1;
+  max-width: 320px;
+  margin-right: auto;
+}
+#graphView {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  touch-action: none;
+}
+#graphState {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* One line of tools, even beside the assistant. */
+@media (max-width: 1450px) {
+  body:not(.focus):has(#ai:not([hidden])) .tools {
+    gap: 0;
+  }
+  body:not(.focus):has(#ai:not([hidden])) .tools button {
+    min-width: 25px;
+    padding: 5px;
+  }
+}
+@media (max-width: 1000px) {
+  body:not(.focus):has(#ai:not([hidden])) .tools button {
+    min-width: 22px;
+    padding: 5px 3px;
+  }
+  body:not(.focus):has(#ai:not([hidden])) .tools .divider {
+    margin-inline: 2px;
+  }
+}
+#graphView.over {
+  cursor: pointer;
+}
+#openSettings {
+  color: var(--soft);
+}
+#links .idea {
+  display: inline-flex;
+  border: 1px dashed var(--line);
+  border-radius: 20px;
+}
+#links .idea button {
+  border: 0;
+  padding-right: 4px;
+}
+#links .idea button + button {
+  padding: 4px 9px 4px 4px;
+  color: var(--muted);
+}
+#settings {
+  width: min(640px, 94vw);
+  padding: 22px 26px 14px;
+}
+.settingsBody {
+  max-height: 68vh;
+  overflow: auto;
+  margin: 10px -10px 0;
+  padding: 0 10px;
+  scrollbar-width: thin;
+}
+#settings h3 {
+  margin: 22px 0 10px;
+  font-size: 13px;
+  color: var(--accent);
+}
+#settings section:first-child h3 {
+  margin-top: 6px;
+}
+#settings section > p,
+#settings small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+#settings section > p {
+  margin: 0 0 10px;
+}
+#settings small {
+  display: block;
+  margin-top: 2px;
+}
+#settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+#settings fieldset:disabled {
+  opacity: 0.45;
+}
+#settings .sub {
+  margin: 0 0 8px 25px;
+}
+#settings .sub .pref {
+  padding: 4px 0;
+}
+#settings .sub > label[for] {
+  display: block;
+  margin: 8px 0 5px;
+}
+.pref {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  line-height: 1.4;
+}
+.pref input {
+  width: auto;
+  margin: 3px 0 0;
+}
+.pref.line {
+  align-items: center;
+  justify-content: space-between;
+}
+.pref.line select {
+  width: auto;
+  padding: 7px 9px;
+}
+.pref.line > span {
+  display: flex;
+  gap: 6px;
+}
+.pref.line button {
+  border: 1px solid var(--line);
+  padding: 6px 11px;
+}
+#settings textarea,
+#dictation textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.6;
+  user-select: text;
+}
+#dictation,
+#send {
+  width: min(600px, 94vw);
+}
+#dictation h2,
+#send h2 {
+  margin: 0;
+}
+#dictRecord {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 0 6px;
+}
+#dictTime {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+#dictLevel {
+  flex: 1;
+  height: 14px;
+}
+#dictLevel::-webkit-meter-bar {
+  border: 0;
+  height: 6px;
+  background: var(--line);
+}
+#dictLevel::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+#dictCleanRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+#dictCleanRow select {
+  width: auto;
+  padding: 7px 9px;
+}
+#dictCleanRow button,
+#dictInsert {
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+}
+#dictation .localChoice,
+#send .localChoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#dictation .localChoice input,
+#send .localChoice input {
+  width: auto;
+  margin: 0;
+}
+#sendList {
+  max-height: 34vh;
+  overflow: auto;
+  margin-bottom: 12px;
+}
+#sendList .localChoice {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+#sendList small {
+  margin-left: auto;
+  color: var(--accent);
+  white-space: nowrap;
+}
+#sendText {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11.5px;
+  line-height: 1.5;
+  user-select: text;
+}
+aside header button {
+  flex-shrink: 0;
+}
+#openSettings {
+  margin-left: -4px;
+}
+@media (max-width: 1450px) {
+  body:not(.focus):has(#ai:not([hidden])) aside header {
+    gap: 6px;
+    font-size: 21px;
+  }
+  body:not(.focus):has(#ai:not([hidden])) aside header button {
+    padding: 4px;
+  }
+}
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+@media (max-width: 1000px) {
+  body:not(.focus):has(#ai:not([hidden])) .bar button {
+    padding-inline: 5px;
+  }
+  body:not(.focus):has(#ai:not([hidden])) #pdfLabel {
+    display: none;
+  }
+  body:not(.focus):has(#ai:not([hidden])) #aiOpen {
+    font-size: 0;
+    gap: 0;
+  }
 }

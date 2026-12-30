@@ -11,6 +11,15 @@ export interface Draft {
   folder?: string;
   localOnly?: boolean;
 }
+export interface Trashed {
+  name: string;
+  id: string;
+  body: string;
+  date: number;
+  localOnly: boolean;
+  favorite: boolean;
+  known: boolean;
+}
 export interface Organize {
   action: "create" | "rename" | "delete" | "move" | "privacy" | "favorite";
   source?: string;

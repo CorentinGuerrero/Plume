@@ -15,6 +15,12 @@ w.plume = {
   save: (n) => v.save(n),
   remove: (n) => v.remove(n),
   onClose: () => {},
+  settings: async () => ({
+    ...require("../build/settings").defaults,
+    helper: false,
+    tools: [],
+  }),
+  related: async () => [],
 };
 w.confirm = () => true;
 w.HTMLDialogElement.prototype.showModal = function () {

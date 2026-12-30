@@ -137,6 +137,14 @@ function setupUpdates(
             { role: "about" },
             { label: "Rechercher les mises à jour…", click: () => check(true) },
             { type: "separator" },
+            {
+              label: "Réglages…",
+              accelerator: "Command+,",
+              click: () => {
+                if (!win.isDestroyed()) win.webContents.send("settings");
+              },
+            },
+            { type: "separator" },
             { role: "services" },
             { type: "separator" },
             { role: "hide" },

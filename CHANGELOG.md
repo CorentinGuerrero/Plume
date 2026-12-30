@@ -1,5 +1,25 @@
 # Historique de Plume
 
+## 1.2.0
+
+- Assistant IA avec Claude Code, Codex, Copilot et Ollama, avec choix du modèle : relire, enrichir, résumer, proposer un titre et des étiquettes, écrire une note. Chaque proposition se relit avant d’être appliquée.
+- Les notes gardées sur ce Mac sont réservées aux modèles locaux.
+- Un élément « Sur ce Mac » n’est plus conservé sur GitHub : le verrouiller retire du dépôt la copie déjà envoyée, ses favoris et ses images.
+- Question à tout le carnet, avec les notes sources citées. Les notes à cadenas restent réservées aux modèles locaux.
+- Liens entre notes avec `[[`, notes liées affichées sous le texte et liens mis à jour au renommage.
+- Liens vers un titre ou un paragraphe avec `[[Note#`, dans la syntaxe d’Obsidian.
+- Graphe des notes et de leurs liens (⌘ ⇧ G), avec étiquettes et entourage de la note ouverte.
+- Masquage des données sensibles avant l’envoi à une IA en ligne, avec aperçu du texte exact et estimation des tokens.
+- Dictée transcrite sur le Mac, mise en forme par un modèle local (macOS 26 ou plus récent).
+- Liens proposés entre les notes proches et recherche de contradictions.
+- Accès facultatif au carnet, en lecture seule, pour Claude Code et Codex.
+- Page de réglages (⌘ ,).
+- Corbeille dans l’app : relire, restaurer, vider. Un dossier se supprime avec tout son contenu.
+- Historique d’une note : versions synchronisées, différences et restauration.
+- Les images qu’aucune note synchronisée n’utilise plus quittent GitHub.
+- Schémas Mermaid (flowchart, séquence, Gantt…) aux couleurs de Plume dans l’éditeur, l’aperçu et le PDF.
+- ⌘ ⌫ supprime la note ouverte lorsqu’aucun texte n’est en cours d’édition.
+
 ## 1.0.0
 
 - Application en TypeScript avec vérification des échanges entre Electron et l’éditeur.
