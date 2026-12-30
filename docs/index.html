@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Plume, carnet Markdown pour Mac</title>
+<meta name="description" content="Un carnet Markdown pour macOS. Tes notes restent sur ton Mac, tu choisis ce qui en sort. Gratuit et open source.">
+<meta name="theme-color" content="#c63d4a">
+<meta property="og:title" content="Plume, le carnet qui garde tes notes chez toi">
+<meta property="og:description" content="Un carnet Markdown pour macOS. Gratuit et open source.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://corentinguerrero.github.io/Plume/">
+<meta property="og:image" content="https://corentinguerrero.github.io/Plume/partage.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icone.png">
+<link rel="preload" href="fonts/young-serif.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<canvas id="fils" aria-hidden="true"></canvas>
+<header>
+  <a class="logo" href="#haut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 17 7M6 18v-6l8-8a5 5 0 0 1 7 7l-3 3h-5l2 2-2 2Z"/></svg>Plume</a>
+  <nav aria-label="Sections"><a href="#capture">Capture</a><a href="#app">L’app</a><a href="#prive">Vie privée</a><a href="#ia">IA</a></nav>
+  <a class="get" href="#installer">Télécharger</a>
+</header>
+
+<main id="contenu">
+<section class="hero" id="haut">
+  <div class="text">
+    <h1>Le carnet qui garde tes notes chez toi.</h1>
+    <p>Plume est un carnet Markdown pour Mac. Tu tapes, tu dictes, tu relies tes idées. Rien ne sort de ton Mac sans que tu l’aies choisi.</p>
+    <p class="actions"><a class="big" data-dmg href="https://github.com/CorentinGuerrero/Plume/releases/latest">Télécharger pour Mac</a><a class="line" href="https://github.com/CorentinGuerrero/Plume">Voir le code</a></p>
+    <p class="fine">Gratuit, open source, sans compte. Mac Apple Silicon, macOS 12 ou plus récent.</p>
+  </div>
+</section>
+
+<section class="capture" id="capture">
+  <div class="text">
+    <h2>Une idée passe. Tu la notes sans changer d’app.</h2>
+    <p><kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>Espace</kbd> ouvre une petite barre par-dessus ce que tu fais. Entrée, et elle disparaît. Appuie deux fois pour dicter : la transcription se fait sur ton Mac.</p>
+  </div>
+  <div class="stage">
+    <form id="bar">
+      <div class="entry">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0ZM5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
+        <input id="idea" autocomplete="off" maxlength="90" placeholder="Essaie, écris une idée" aria-label="Écris une idée">
+      </div>
+      <div class="foot"><span>Note du jour</span><button>Enregistrer <kbd>↵</kbd></button></div>
+    </form>
+    <article class="sheet" aria-label="Note du jour d’exemple">
+      <h3 id="today">Note du jour</h3>
+      <div id="lines" aria-live="polite">
+        <p><b>09:12</b> Relancer l’imprimeur pour les épreuves</p>
+        <p><b>14:32</b> Rappeler le traiteur avant vendredi</p>
+      </div>
+      <small>Exemple. Ce que tu écris ici reste dans cette page.</small>
+    </article>
+  </div>
+</section>
+
+<section class="paper" id="app" data-solid>
+  <div class="wide">
+    <h2>Du Markdown qui se met en forme pendant que tu écris.</h2>
+    <div class="shot" id="shot">
+      <img src="app-jour.webp" width="2720" height="1700" alt="Plume en mode clair : dossiers et étiquettes à gauche, liste des notes au centre, note ouverte à droite.">
+      <img class="night" src="app-nuit.webp" width="2720" height="1700" alt="" loading="lazy">
+      <input type="range" id="night" min="0" max="100" value="34" aria-label="Comparer le mode sombre et le mode clair">
+      <i aria-hidden="true"></i>
+    </div>
+    <dl>
+      <div><dt>Tableaux</dt><dd>Tu les modifies cellule par cellule, sans compter les barres verticales.</dd></div>
+      <div><dt>Schémas Mermaid</dt><dd>Organigrammes, séquences et Gantt dessinés dans l’éditeur et dans le PDF.</dd></div>
+      <div><dt>Export PDF</dt><dd>Une page A4 propre, images comprises, avec ⌘ P.</dd></div>
+      <div><dt>Import</dt><dd>Un article du web, un README, ou un dossier entier de fichiers Markdown.</dd></div>
+      <div><dt>Historique</dt><dd>Chaque version synchronisée se relit, se compare et se restaure.</dd></div>
+      <div><dt>Corbeille</dt><dd>Une note supprimée revient à sa place, avec son cadenas et son étoile.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="scene" data-morph id="liens">
+  <div class="text">
+    <h2>Tape <span class="mark">[[</span> et tes notes se trouvent.</h2>
+    <p>Un lien se crée en deux lettres. Plume montre aussi qui cite la note ouverte, propose des liens entre celles qui parlent du même sujet, et dessine le tout.</p>
+    <p>La syntaxe est celle d’Obsidian et tes notes sont de simples fichiers Markdown. Si tu pars un jour, tu les emportes.</p>
+  </div>
+</section>
+
+<section class="scene" data-morph id="prive">
+  <div class="text">
+    <h2>Un cadenas, et la note ne sort plus.</h2>
+    <p>Ni sur GitHub, ni vers une IA en ligne. Si une copie était déjà synchronisée, elle est retirée du dépôt. Les anciennes versions restent dans son historique.</p>
+    <p>Pour le reste, Plume masque les données sensibles avant tout envoi à une IA en ligne et te montre le texte exact.</p>
+    <div class="mask">
+      <p id="masked"></p>
+      <button type="button" id="hide" aria-pressed="false">Voir ce que l’IA reçoit</button>
+      <small>Exemple fictif. La détection peut manquer un nom : pour un vrai secret, utilise le cadenas.</small>
+    </div>
+  </div>
+</section>
+
+<section class="paper ia" id="ia" data-solid>
+  <div class="wide">
+    <h2>L’IA que tu as déjà, dans ton carnet.</h2>
+    <p class="intro">Relire, résumer, trouver un titre, interroger toutes tes notes avec les sources citées. Pas de clé à coller : Plume utilise les outils installés sur ton Mac. Elle propose, tu décides.</p>
+    <div class="where">
+      <div><h3>Reste sur ton Mac</h3><ul><li>Apple Intelligence</li><li>Ollama</li></ul><p>Utilisables même avec les notes à cadenas. Certains modèles d’Ollama sont hébergés en ligne : Plume le signale.</p></div>
+      <div><h3>Part en ligne, après ton clic</h3><ul><li>Claude Code</li><li>Codex</li><li>Copilot</li></ul><p>Avec ton propre abonnement et les données sensibles masquées. Un réglage coupe tous les modèles en ligne.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="final" data-morph id="installer">
+  <div class="text">
+    <h2>À toi d’écrire.</h2>
+    <p class="actions"><a class="big" data-dmg href="https://github.com/CorentinGuerrero/Plume/releases/latest">Télécharger Plume</a></p>
+    <ol>
+      <li>Ouvre le DMG et glisse Plume dans Applications.</li>
+      <li>Lance Plume une première fois, puis ferme le message de macOS.</li>
+      <li>Dans Réglages Système → Confidentialité et sécurité, clique sur <b>Ouvrir quand même</b>.</li>
+    </ol>
+    <p class="fine">Pourquoi ce détour ? Plume est un projet indépendant, pas encore notarié par Apple. Le code est public et une somme SHA-256 accompagne chaque version.</p>
+    <p class="fine">Mac Apple Silicon, macOS 12 ou plus récent. La dictée demande macOS 26, Apple Intelligence un Mac compatible. Il n’y a pas d’app mobile.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <span>Plume, sous licence MIT</span>
+  <nav aria-label="Liens"><a href="https://github.com/CorentinGuerrero/Plume">Code source</a><a href="https://github.com/CorentinGuerrero/Plume/blob/main/CHANGELOG.md">Nouveautés</a><a href="https://github.com/CorentinGuerrero/Plume/issues">Signaler un problème</a></nav>
+</footer>
+<script src="page.js"></script>
+<script type="module" src="scene.js"></script>
+</body>
+</html>
