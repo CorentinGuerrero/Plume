@@ -1,33 +1,35 @@
-const fs = require("node:fs"),
-  path = require("node:path");
-const { randomUUID, createHash } = require("node:crypto");
+import type { Note, Draft, Profile, Organize, Repository } from "./models";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { randomUUID, createHash } from "node:crypto";
 const run = require("node:util").promisify(
   require("node:child_process").execFile,
 );
-const hash = (s) => createHash("sha256").update(s).digest("hex");
-const gh = require("./github");
-const { Images, prefix, filename } = require("./images");
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+import * as gh from "./github";
+import { Images, prefix, filename } from "./images";
 const starPrefix = ".plume-star-";
-const favoriteId = (id) => starPrefix + path.basename(id);
-const canonical = (s) => s.normalize("NFC").toLowerCase();
-const within = (id, root) => id === root || id.startsWith(root + "/");
+const favoriteId = (id: string) => starPrefix + path.basename(id);
+const canonical = (s: string) => s.normalize("NFC").toLowerCase();
+const within = (id: string, root: string) =>
+  id === root || id.startsWith(root + "/");
 const marker = ".plume-folder";
-const part = (s) =>
+const part = (s: string) =>
   /^[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N} _.'’()-]{0,69}$/u.test(s) &&
   !/[. ]$/.test(s);
-const folderOK = (s) =>
+const folderOK = (s: string) =>
   typeof s === "string" &&
   (!s || (s.split("/").length <= 16 && s.split("/").every(part)));
-const parent = (id) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
-const join = (dir, file) => (dir ? dir + "/" + file : file);
-const valid = (id) =>
+const parent = (id: string) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
+const join = (dir: string, file: string) => (dir ? dir + "/" + file : file);
+const valid = (id: string) =>
   typeof id === "string" &&
   !id.startsWith("/") &&
   folderOK(parent(id)) &&
   (/^\.plume-star-[a-z0-9][a-z0-9_-]{0,149}\.md$/.test(id) ||
     /^[a-z0-9][a-z0-9_-]{0,149}\.md$/.test(id.split("/").at(-1)) ||
     id.endsWith("/" + marker));
-function github(url) {
+function github(url: string): string {
   const m =
     /^(git@github\.com:|https:\/\/github\.com\/)([\w-]+\/[\w.-]+?)\/?$/.exec(
       url.trim(),
@@ -36,24 +38,46 @@ function github(url) {
     throw Error("Indique une URL GitHub HTTPS ou SSH sans jeton.");
   return m[1] + m[2].replace(/\.git$/, "") + ".git";
 }
-function atomic(file, data) {
+function atomic(file: string, data: string | Buffer) {
   const tmp = file + "." + randomUUID() + ".tmp";
   fs.writeFileSync(tmp, data, { mode: 0o600, flush: true });
   fs.renameSync(tmp, file);
 }
 class Vault {
-  constructor(root) {
+  readonly root: string;
+  readonly dir: string;
+  readonly db: string;
+  readonly conf: string;
+  readonly images: Images;
+  state: Profile;
+  damaged?: string;
+  syncing = false;
+  useGh = false;
+  constructor(root: string) {
     this.root = root;
     this.dir = path.join(root, "Notes");
     this.images = new Images(this.dir);
     this.db = path.join(root, "objects.git");
     this.conf = path.join(root, "state.json");
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    this.state = fs.existsSync(this.conf)
-      ? JSON.parse(fs.readFileSync(this.conf))
-      : { base: {} };
+    this.state = this.loadState();
   }
-  read(id) {
+  // Set aside an unreadable profile. Without its URL nothing can be sent
+  // until the user reconnects, so lost privacy rules never cause an upload.
+  private loadState(): Profile {
+    if (!fs.existsSync(this.conf)) return { base: {} };
+    const raw = fs.readFileSync(this.conf, "utf8");
+    try {
+      const state = JSON.parse(raw);
+      const object = (x: unknown) =>
+        !!x && typeof x === "object" && !Array.isArray(x);
+      if (object(state) && object(state.base)) return state;
+    } catch {}
+    this.damaged = this.conf + ".abime-" + Date.now();
+    fs.renameSync(this.conf, this.damaged);
+    return { base: {} };
+  }
+  read(id: string): Note | undefined {
     if (!valid(id)) throw Error("Nom de note invalide");
     if (!fs.existsSync(path.join(this.dir, id))) return;
     this.directory(parent(id));
@@ -63,7 +87,7 @@ class Vault {
     const body = fs.readFileSync(file, "utf8");
     return { id, body, rev: hash(body), date: fs.statSync(file).mtimeMs };
   }
-  directory(folder, create = false) {
+  directory(folder: string, create = false) {
     if (!folderOK(folder))
       throw Error(
         "Nom de dossier invalide. Utilise des lettres, chiffres, espaces ou tirets.",
@@ -78,9 +102,9 @@ class Vault {
     return dir;
   }
   entries() {
-    const files = [],
-      folders = [];
-    const walk = (dir) => {
+    const files: Note[] = [],
+      folders: string[] = [];
+    const walk = (dir: string) => {
       for (const entry of fs.readdirSync(this.directory(dir), {
         withFileTypes: true,
       })) {
@@ -99,12 +123,12 @@ class Vault {
   rules() {
     return this.state.localOnly || [];
   }
-  paused(id) {
+  paused(id: string) {
     if (!id) return false;
     const key = canonical(id);
     return this.rules().some((root) => within(key, canonical(root)));
   }
-  setRules(paths) {
+  setRules(paths: string[]) {
     const rules = [...new Set(paths)];
     if (JSON.stringify(rules) === JSON.stringify(this.rules())) return;
     const next = { ...this.state, localOnly: rules };
@@ -112,7 +136,7 @@ class Vault {
     this.state = next;
   }
   // Favoriting an excluded note must not publish its identifier either.
-  exclusions(files, remoteIDs = []) {
+  exclusions(files: Note[], remoteIDs: Iterable<string> = []) {
     const stars = new Set();
     const ids = [
       ...files.map((n) => n.id),
@@ -128,9 +152,9 @@ class Vault {
     for (const { id } of files)
       if (id.endsWith(".md") && !id.startsWith(starPrefix) && !this.paused(id))
         stars.delete(favoriteId(id));
-    return (id) => this.paused(id) || stars.has(id);
+    return (id: string) => this.paused(id) || stars.has(id);
   }
-  changePrivacy(source, localOnly) {
+  changePrivacy(source: string, localOnly: boolean) {
     if (!source || typeof localOnly !== "boolean")
       throw Error("Choix de synchronisation invalide.");
     const entries = this.entries();
@@ -151,7 +175,7 @@ class Vault {
     );
     this.setRules(localOnly ? [...rest, source] : rest);
   }
-  relocate(source, target, rename) {
+  relocate(source: string, target: string, rename: () => void) {
     const before = this.rules(),
       next = [];
     const tracked = Object.keys(this.state.base);
@@ -201,7 +225,13 @@ class Vault {
           Object.keys(base).filter((id) => !excluded(id)).length,
     };
   }
-  organize({ action, source = "", target = "", rev, localOnly = false }) {
+  organize({
+    action,
+    source = "",
+    target = "",
+    rev,
+    localOnly = false,
+  }: Organize) {
     if (this.syncing && action !== "create")
       throw Error("Synchronisation en cours. Réessaie après le transfert.");
     if (action === "privacy") this.changePrivacy(source, localOnly);
@@ -277,7 +307,7 @@ class Vault {
     }
     return this.list();
   }
-  importNotes(batch) {
+  importNotes(batch: Draft[]) {
     if (
       !Array.isArray(batch) ||
       !batch.length ||
@@ -309,7 +339,13 @@ class Vault {
       throw error;
     }
   }
-  save({ id, body, rev, folder = "", localOnly = false }) {
+  save({
+    id,
+    body,
+    rev,
+    folder = "",
+    localOnly = false,
+  }: Draft): Note & { conflict?: boolean } {
     if (typeof body !== "string") throw Error("Texte invalide");
     if (!id) {
       this.directory(folder);
@@ -331,7 +367,7 @@ class Vault {
     atomic(path.join(this.dir, id), body);
     return this.read(id);
   }
-  remove({ id, rev }) {
+  remove({ id, rev }: Pick<Note, "id" | "rev">) {
     if (!rev || this.read(id)?.rev !== rev)
       throw Error("Note modifiée, recharge la liste.");
     if (id.endsWith(marker) || id.startsWith(starPrefix)) {
@@ -351,13 +387,13 @@ class Vault {
       path.join(trash, randomUUID() + ".md"),
     );
   }
-  async git(...args) {
+  async git(...args: string[]): Promise<string> {
     return this.runGit("utf8", args);
   }
-  async gitBytes(...args) {
+  async gitBytes(...args: string[]): Promise<Buffer> {
     return this.runGit("buffer", args);
   }
-  async runGit(encoding, args) {
+  async runGit(encoding: "utf8" | "buffer", args: string[]) {
     try {
       const { stdout } = await run(
         "git",
@@ -391,7 +427,7 @@ class Vault {
       );
     }
   }
-  async blob(body) {
+  async blob(body: string | Buffer) {
     const file = path.join(this.root, "blob.tmp");
     atomic(file, body);
     try {
@@ -413,7 +449,7 @@ class Vault {
       this.syncing = false;
     }
   }
-  async syncFiles(url, repo) {
+  async syncFiles(url: string, repo?: Repository) {
     const switching =
       repo &&
       this.state.url &&
@@ -421,7 +457,7 @@ class Vault {
         .split(/github.com[:/]/)[1]
         ?.replace(/\.git$/, "")
         .toLowerCase() !== repo.name.toLowerCase();
-    const previous = switching ? { base: {} } : this.state;
+    const previous: Profile = switching ? { base: {} } : this.state;
     if (!url || (!repo && this.state.url && this.state.url !== url))
       throw Error("Dépôt absent ou différent du dépôt configuré.");
     fs.mkdirSync(this.db, { recursive: true });
@@ -443,8 +479,8 @@ class Vault {
       await this.git("fetch", "--no-tags", url, ref);
       head = (await this.git("rev-parse", "FETCH_HEAD")).trim();
     }
-    const remote = new Map(),
-      remoteImages = new Map();
+    const remote = new Map<string, { oid: string; rev: string }>(),
+      remoteImages = new Map<string, string>();
     if (head) {
       const tree = await this.git("ls-tree", "-rz", head, "--", "Notes/");
       for (const line of tree.split("\0")) {
@@ -564,7 +600,7 @@ class Vault {
     // Once the new remote is committed, never send its downloaded notes
     // to the old repository, even if a local write fails mid-transfer.
     if (switching) {
-      const linked = {
+      const linked: Profile = {
         ...this.state,
         ghRepo: repo,
         url,
@@ -586,7 +622,7 @@ class Vault {
       if (u.body === undefined) this.remove({ id: u.id, rev: u.old });
       else this.save({ id: u.id, rev: u.old, body: u.body });
     }
-    const obsolete = new Set();
+    const obsolete = new Set<string>();
     for (const u of updates)
       if (u.body === undefined) {
         for (let dir = parent(u.id); dir; dir = parent(dir)) obsolete.add(dir);
@@ -623,4 +659,4 @@ class Vault {
     return { ...this.list(), conflicts };
   }
 }
-module.exports = { Vault, github };
+export { Vault, github };

@@ -27,7 +27,7 @@ function setup(t, body = sample) {
     "node_modules/marked/lib/marked.umd.js",
     "node_modules/dompurify/dist/purify.min.js",
     "node_modules/codemirror/lib/codemirror.js",
-    "tables.js",
+    "build/tables.js",
   ])
     w.eval(fs.readFileSync(file, "utf8"));
   const cm = w.CodeMirror(d.querySelector("#body"), {

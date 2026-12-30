@@ -4,7 +4,17 @@ Carnet Markdown pour macOS, avec sauvegarde locale puis synchronisation GitHub f
 
 ## Installer Plume sur Mac Apple Silicon
 
-Ouvre le DMG de la version souhaitée et glisse Plume dans Applications. Quitte Plume avant de remplacer une ancienne version. Les notes et les réglages sont conservés dans le profil utilisateur. La version communautaire possède une signature locale ad hoc. macOS peut bloquer son ouverture en l’absence de notarisation Apple.
+Ouvre le DMG de la version souhaitée et glisse Plume dans Applications. Quitte Plume avant de remplacer une ancienne version. Les notes et les réglages sont conservés dans le profil utilisateur. Plume nécessite macOS 12 ou une version ultérieure.
+
+La version communautaire possède une signature locale ad hoc et n’est pas notariée par Apple. macOS bloque donc sa première ouverture :
+
+1. Ouvre Plume une fois, puis ferme le message de blocage.
+2. Ouvre **Réglages Système → Confidentialité et sécurité** et descends jusqu’à la section Sécurité.
+3. Clique sur **Ouvrir quand même** à côté de Plume, puis confirme.
+
+N’autorise que le DMG téléchargé depuis les versions officielles de ce dépôt. Sa somme SHA-256 est publiée à côté.
+
+Écrire des notes ne demande rien d’autre. La synchronisation GitHub nécessite Git (`xcode-select --install`) et, pour choisir un dépôt depuis Plume, [GitHub CLI](https://cli.github.com).
 
 Plume consulte les versions publiques de `CorentinGuerrero/Plume` sur GitHub 30 secondes après le lancement de l’application empaquetée, puis toutes les 24 heures. Cette requête est indépendante de la synchronisation des notes et ne transmet ni contenu du carnet ni jeton. Utilise aussi le menu **Plume → Rechercher les mises à jour…**. La version communautaire propose de télécharger le DMG à installer manuellement.
 
@@ -17,6 +27,8 @@ npm ci
 npm test
 npm start
 ```
+
+Le code de l’application est écrit en TypeScript dans `src/`. La commande `npm run typecheck` vérifie les types sans générer de fichiers. La commande `npm run build` compile le code dans `build/`. Le lancement, les tests et la création du DMG compilent automatiquement ces sources. Les scripts de distribution et les tests utilisent Node.js en JavaScript.
 
 Le premier lancement peut télécharger le binaire Electron. Pour les lancements suivants, utilise simplement `npm start`.
 
@@ -39,7 +51,7 @@ Le premier lancement peut télécharger le binaire Electron. Pour les lancements
 - Tab insère deux espaces dans le texte. Sur une liste ou une sélection, Tab décale les lignes vers la droite et Maj + Tab réduit le retrait.
 - Utilise le bouton image, colle une capture avec ⌘ V ou dépose un fichier dans l’éditeur. Formats acceptés : PNG, JPEG, GIF et WebP, jusqu’à 12 Mo par image.
 - Plume copie les fichiers originaux dans `Notes/.plume-images/`. Les références Markdown partent de la racine du dépôt. Les images sont synchronisées avec les notes, métadonnées comprises. Une même image n’est stockée qu’une fois. Supprimer son lien dans une note conserve le fichier pour les autres notes et l’historique.
-- Clique sur PDF ou utilise ⌘ P pour enregistrer la note active au format A4 avec ses images locales. Les images distantes ne sont pas téléchargées.
+- Clique sur PDF ou utilise ⌘ P pour enregistrer la note active au format A4 avec ses images locales. La fenêtre d’enregistrement s’ouvre avant la préparation des images. Une image locale indisponible est remplacée par une mention dans le PDF et Plume affiche un avertissement. Les images distantes ne sont pas téléchargées.
 
 ## Organiser le carnet
 
@@ -67,6 +79,7 @@ Pour les imports web, écris sous **Mes annotations**. Le bouton **Actualiser** 
 - Le cadenas fermé indique une exclusion sur cet appareil. Pour reprendre la synchronisation, clique à nouveau dessus. Si le choix est hérité, réactive d’abord le dossier parent. Une note sortie d’un dossier exclu reste locale jusqu’à réactivation explicite.
 - Plume conserve les fichiers Markdown sur le disque. Ce réglage ne chiffre pas les fichiers. Les images utilisées uniquement par des notes exclues ne sont pas envoyées. Une image partagée avec une note synchronisée suit cette dernière.
 - Les versions déjà envoyées restent sur GitHub, dans l’historique et sur les autres appareils. Pendant l’exclusion, Plume ne leur applique aucune modification, y compris les suppressions locales. Les réglages restent dans le profil de ce Mac.
+- Si le fichier de réglages devient illisible, Plume le met de côté, prévient et s’ouvre avec les notes intactes. GitHub est alors déconnecté et les cadenas sont à remettre avant de le reconnecter.
 
 ## Connecter GitHub
 

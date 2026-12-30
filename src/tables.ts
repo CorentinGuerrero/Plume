@@ -1,7 +1,7 @@
 // Keep the Markdown as the source of truth. Only replace the bytes of a cell
 // when it changes, including in tables that omit the outer pipes.
-function gridCells(line) {
-  const spans = [];
+function gridCells(line: string) {
+  const spans: [number, number][] = [];
   let start = 0,
     slashes = 0;
   for (let i = 0; i < line.length; i++) {
@@ -23,7 +23,32 @@ function gridCells(line) {
     return { value, from, to: from + value.length };
   });
 }
-function gridTables(text) {
+type GridCell = ReturnType<typeof gridCells>[number];
+interface ParsedTable {
+  start: number;
+  lines: string[];
+  rows: GridCell[][];
+  align: (string | null)[];
+}
+interface Grid extends ParsedTable {
+  root: HTMLDivElement;
+  marker: TextMarker;
+  cells: HTMLTableCellElement[][];
+  selected: [number, number];
+  scroll?: HTMLDivElement;
+  widget?: LineWidget;
+  observer?: ResizeObserver;
+  removeCol?: HTMLButtonElement;
+  removeRow?: HTMLButtonElement;
+}
+interface CellDraft {
+  g: Grid;
+  r: number;
+  c: number;
+  cell: GridCell;
+  input: HTMLTextAreaElement;
+}
+function gridTables(text: string): ParsedTable[] {
   if (!text.includes("|")) return [];
   const tables = [];
   let offset = 0;
@@ -40,7 +65,7 @@ function gridTables(text) {
   }
   return tables;
 }
-function gridEscape(value) {
+function gridEscape(value: string) {
   return value
     .replace(/\r?\n/g, "<br>")
     .replace(
@@ -48,22 +73,30 @@ function gridEscape(value) {
       (_, slashes) => slashes + (slashes.length % 2 ? "|" : "\\|"),
     );
 }
-function attachTables(cm, dirty, openLink) {
-  const make = (tag, cls = "", text = "") => {
+function attachTables(
+  cm: Editor,
+  dirty: () => void,
+  openLink?: (href: string) => void,
+) {
+  const make = <T extends keyof HTMLElementTagNameMap>(
+    tag: T,
+    cls = "",
+    text = "",
+  ) => {
     const el = document.createElement(tag);
     el.className = cls;
     el.textContent = text;
     return el;
   };
-  const raw = document.querySelector("#tableSource"),
-    insert = document.querySelector("#addTable");
+  const raw = document.querySelector<HTMLButtonElement>("#tableSource"),
+    insert = document.querySelector<HTMLButtonElement>("#addTable");
   const task = /^((?:[-*+]\s+)?)\[([ xX])\](?=\s|$)/;
-  let grids = [],
-    draft = null,
-    timer,
+  let grids: Grid[] = [],
+    draft: CellDraft | null = null,
+    timer: ReturnType<typeof setTimeout>,
     plain = false,
     writing = false;
-  function discard(grid) {
+  function discard(grid: Grid) {
     grid.observer?.disconnect();
     grid.widget.clear();
     grid.marker.clear();
@@ -143,7 +176,7 @@ function attachTables(cm, dirty, openLink) {
         };
         const root = make("div", "mdGrid");
         const marker = cm.markText(from, to, { collapsed: true });
-        const g = { ...table, root, marker, cells: [], selected: [0, 0] };
+        const g: Grid = { ...table, root, marker, cells: [], selected: [0, 0] };
         build(g);
         g.widget = cm.addLineWidget(from.line, root, {
           handleMouseEvents: false,
@@ -164,7 +197,7 @@ function attachTables(cm, dirty, openLink) {
       }
     });
   }
-  function replace(g, from, to, text) {
+  function replace(g: Grid, from: Pos, to: Pos, text: string) {
     const range = g.marker.find();
     if (!range) return;
     const left = g.scroll.scrollLeft,
@@ -201,14 +234,14 @@ function attachTables(cm, dirty, openLink) {
     if (cancel && delta) dirty();
     return g;
   }
-  function choose(g, r, c) {
+  function choose(g: Grid, r: number, c: number) {
     g.root.querySelector(".chosen")?.classList.remove("chosen");
     g.selected = [r, c];
     g.cells[r][c].classList.add("chosen");
     g.removeRow.disabled = r === 0;
     g.removeCol.disabled = g.align.length === 1;
   }
-  function edit(g, r, c, select = false) {
+  function edit(g: Grid, r: number, c: number, select = false) {
     if (cm.getOption("readOnly") || !g) return;
     if (draft) {
       const same = draft.g === g;
@@ -278,11 +311,11 @@ function attachTables(cm, dirty, openLink) {
     if (select) input.select();
     td.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }
-  function rewrite(g, lines) {
+  function rewrite(g: Grid, lines: string[]) {
     const range = g.marker.find();
     if (range) return replace(g, range.from, range.to, lines.join("\n"));
   }
-  function addRow(g, col = 0) {
+  function addRow(g: Grid, col = 0) {
     const cells = g.align.map((_, c) =>
       g.rows.slice(2).some((row) => task.test(row[c].value)) ? "- [ ]" : "",
     );
@@ -290,9 +323,13 @@ function attachTables(cm, dirty, openLink) {
     const next = rewrite(g, [...g.lines, line]);
     if (next) edit(next, next.rows.length - 1, col, true);
   }
-  function build(g) {
+  function build(g: Grid) {
     const bar = make("div", "gridBar");
-    const action = (label, title, handler) => {
+    const action = (
+      label: string,
+      title: string,
+      handler: (g: Grid) => void,
+    ) => {
       const btn = make("button", "", label);
       btn.type = "button";
       btn.title = title;
@@ -313,7 +350,8 @@ function attachTables(cm, dirty, openLink) {
     g.scroll.append(table);
     g.root.append(g.scroll, bar);
     g.root.onmousedown = (e) => {
-      if (!e.target.closest("textarea") && draft) e.preventDefault();
+      if (!(e.target as Element).closest("textarea") && draft)
+        e.preventDefault();
     };
     g.root.onkeydown = (e) => {
       if (e.key === "Escape" && !draft) {
@@ -321,7 +359,7 @@ function attachTables(cm, dirty, openLink) {
         cm.focus();
       }
     };
-    const sizes = g.align.map((_, c) => {
+    const sizes: number[] = g.align.map((_, c) => {
       const lengths = g.rows
         .filter((_, r) => r !== 1)
         .map((row) => row[c].value.replace(/\]\([^)]*\)/g, "]").length);
@@ -380,20 +418,23 @@ function attachTables(cm, dirty, openLink) {
           .slice(match ? match[0].length : 0)
           .replace(/\\\|/g, "|");
         if (display)
-          label.innerHTML = DOMPurify.sanitize(marked.parseInline(display), {
-            ALLOWED_TAGS: [
-              "a",
-              "strong",
-              "em",
-              "del",
-              "code",
-              "br",
-              "s",
-              "b",
-              "i",
-            ],
-            ALLOWED_ATTR: ["href"],
-          });
+          label.innerHTML = DOMPurify.sanitize(
+            marked.parseInline(display, { async: false }),
+            {
+              ALLOWED_TAGS: [
+                "a",
+                "strong",
+                "em",
+                "del",
+                "code",
+                "br",
+                "s",
+                "b",
+                "i",
+              ],
+              ALLOWED_ATTR: ["href"],
+            },
+          );
         for (const a of label.querySelectorAll("a")) {
           const href = a.getAttribute("href");
           a.removeAttribute("href");
@@ -409,7 +450,7 @@ function attachTables(cm, dirty, openLink) {
         }
         td.append(label);
         td.onclick = (e) => {
-          if (e.target.tagName !== "TEXTAREA") edit(g, r, c);
+          if ((e.target as Element).tagName !== "TEXTAREA") edit(g, r, c);
         };
         td.onkeydown = (e) => {
           if (e.target === td && ["Enter", "F2"].includes(e.key)) {

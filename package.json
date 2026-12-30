@@ -3,12 +3,14 @@
   "productName": "Plume",
   "version": "1.0.0",
   "private": true,
-  "main": "main.js",
+  "main": "build/main.js",
   "scripts": {
-    "start": "node scripts/launch.cjs",
-    "test": "node --test test/*.test.js",
-    "build:mac": "node scripts/launch.cjs --build",
-    "dist:mac": "npm run build:mac && node scripts/dmg.cjs"
+    "start": "npm run build && node scripts/launch.cjs",
+    "test": "npm run build && node --test test/*.test.js",
+    "build:mac": "npm run build && node scripts/launch.cjs --build",
+    "dist:mac": "npm run build:mac && node scripts/dmg.cjs",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@mozilla/readability": "0.6.0",
@@ -20,10 +22,12 @@
   },
   "devDependencies": {
     "electron": "42.11.18",
-    "jsdom": "30.1.1"
+    "jsdom": "30.1.1",
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=22.19.0"
   },
   "description": "Carnet Markdown local pour macOS avec synchronisation GitHub sélective.",
   "repository": {

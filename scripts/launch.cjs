@@ -31,7 +31,19 @@ function brand(bundle, suffix, id) {
   );
 }
 
+// Replacing the bundle under a running app leaves it with missing files.
+function isRunning() {
+  const processes = execFileSync("ps", ["-axo", "comm="], { encoding: "utf8" });
+  return processes
+    .split("\n")
+    .includes(path.join(output, "Contents/MacOS", product));
+}
+
 function build() {
+  if (isRunning()) {
+    console.error("Plume est ouverte. Quitte-la d’abord (⌘Q), puis relance.");
+    process.exit(1);
+  }
   const dist = path.dirname(output);
   fs.mkdirSync(dist, { recursive: true });
   const temp = fs.mkdtempSync(path.join(dist, ".build-"));
@@ -79,19 +91,10 @@ function build() {
     for (const item of [
       "package.json",
       "LICENSE",
-      "updates.js",
-      "main.js",
-      "github.js",
-      "github-ui.js",
-      "preload.js",
-      "vault.js",
-      "images.js",
-      "local-picker.js",
-      "importer.js",
-      "sources.js",
-      "icons.js",
-      "tables.js",
-      "ui.js",
+      ...fs
+        .readdirSync(path.join(root, "src"))
+        .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
+        .map((name) => "build/" + name.slice(0, -3) + ".js"),
       "style.css",
       "index.html",
       "assets/plume.png",

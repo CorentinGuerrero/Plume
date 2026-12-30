@@ -1,17 +1,22 @@
-function githubSettings(api, getURL, submit) {
-  const $ = (id) => document.getElementById(id);
+function githubSettings(
+  api: Window["plume"],
+  getURL: () => string,
+  submit: (target: string | import("./models").RepoChoice) => void,
+) {
+  const $ = <T extends string>(id: T) =>
+    document.getElementById(id) as Control<T>;
   const modal = $("gitDialog");
-  let mode,
-    login,
-    items,
-    page,
-    selected,
+  let mode: string,
+    login: string,
+    items: import("./models").Repository[],
+    page: number,
+    selected: import("./models").Repository | null,
     epoch = 0,
     waiting = false;
-  function status(message) {
+  function status(message: string) {
     $("gitStatus").textContent = message;
   }
-  function view(next) {
+  function view(next: string) {
     mode = next;
     const linked = getURL();
     $("picker").hidden = !["new", "select"].includes(mode);

@@ -1,14 +1,28 @@
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+type PickedFile = {
+  name: string;
+  relative: string;
+  size: number;
+  content?: string;
+  key?: string;
+};
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { randomUUID } from "node:crypto";
 
 const documents = ["md", "markdown", "txt"];
 const images = ["png", "jpg", "jpeg", "webp", "gif"];
 
 // The renderer receives only relative names and opaque handles to selected images.
-function localPicker(openDialog) {
-  const selected = new Map();
-  async function pick(kind) {
+function localPicker(
+  openDialog: (
+    options: Electron.OpenDialogOptions,
+  ) => Promise<Electron.OpenDialogReturnValue>,
+) {
+  const selected = new Map<
+    string,
+    { file: string; dev: number; ino: number }
+  >();
+  async function pick(kind: "Files" | "Directory") {
     if (!["Files", "Directory"].includes(kind))
       throw Error("Sélection invalide.");
     const directory = kind === "Directory";
@@ -33,10 +47,10 @@ function localPicker(openDialog) {
     );
     selected.clear();
     if (result.canceled || !result.filePaths.length) return null;
-    const files = [];
+    const files: PickedFile[] = [];
     let count = 0,
       bytes = 0;
-    async function visit(file, relative) {
+    async function visit(file: string, relative: string) {
       const name = path.basename(file);
       if (name.startsWith(".") || name === "node_modules") return;
       const stat = await fs.lstat(file);
@@ -52,7 +66,7 @@ function localPicker(openDialog) {
       }
       if (!stat.isFile()) return;
       const ext = path.extname(file).slice(1).toLowerCase();
-      const info = { name, relative, size: stat.size };
+      const info: PickedFile = { name, relative, size: stat.size };
       if (documents.includes(ext)) {
         if (
           ++count > 500 ||
@@ -77,7 +91,7 @@ function localPicker(openDialog) {
     for (const file of result.filePaths) await visit(file, path.basename(file));
     return files;
   }
-  async function image(key) {
+  async function image(key: string) {
     const ref = selected.get(key);
     if (!ref) throw Error("Image hors sélection.");
     const stat = await fs.lstat(ref.file);
@@ -92,4 +106,4 @@ function localPicker(openDialog) {
   }
   return { pick, image, clear: () => selected.clear() };
 }
-module.exports = { localPicker };
+export { localPicker };

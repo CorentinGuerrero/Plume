@@ -1,7 +1,7 @@
-const { spawn, execFile } = require("node:child_process");
+import { spawn, execFile } from "node:child_process";
 const run = require("node:util").promisify(execFile);
-const path = require("node:path");
-const env = {
+import * as path from "node:path";
+const env: NodeJS.ProcessEnv = {
   ...process.env,
   PATH: ["/opt/homebrew/bin", "/usr/local/bin", process.env.PATH].join(
     path.delimiter,
@@ -21,20 +21,20 @@ const credentials = [
 ];
 const ownerPattern = /^[a-z0-9][a-z0-9-]{0,38}$/i;
 const namePattern = /^[a-z0-9_.-]{1,100}$/i;
-function validName(name) {
+function validName(name: string) {
   return (
     typeof name === "string" &&
     namePattern.test(name) &&
     !/^\.+$|\.git$/i.test(name)
   );
 }
-function validate(repo) {
+function validate(repo: string) {
   const [owner, name, ...extra] = String(repo).split("/");
   if (!ownerPattern.test(owner) || !validName(name) || extra.length)
     throw Error("Nom de dépôt invalide.");
   return repo;
 }
-async function cli(args) {
+async function cli(args: string[]) {
   try {
     const { stdout } = await run("gh", args, {
       env,
@@ -64,7 +64,16 @@ async function cli(args) {
     );
   }
 }
-function canWrite(r) {
+interface ApiRepo {
+  id: number;
+  full_name: string;
+  private: boolean;
+  visibility: string;
+  archived: boolean;
+  disabled: boolean;
+  permissions?: { push?: boolean };
+}
+function canWrite(r: ApiRepo) {
   return (
     r.private === true &&
     r.visibility !== "internal" &&
@@ -74,6 +83,8 @@ function canWrite(r) {
   );
 }
 class GitHub {
+  private command: typeof cli;
+  private loginProcess: import("node:child_process").ChildProcess | null;
   constructor(command = cli) {
     this.command = command;
     this.loginProcess = null;
@@ -92,7 +103,7 @@ class GitHub {
       if (error.needsLogin) return { needsLogin: true };
       throw error;
     }
-    const repos = JSON.parse(
+    const repos: ApiRepo[] = JSON.parse(
       await this.command([
         "api",
         "user/repos?visibility=private&sort=pushed&per_page=100&page=" + page,
@@ -106,7 +117,7 @@ class GitHub {
       more: repos.length === 100,
     };
   }
-  async verify(repo, id) {
+  async verify(repo: string, id: number) {
     validate(repo);
     const r = JSON.parse(await this.command(["api", "repos/" + repo]));
     if (
@@ -120,7 +131,10 @@ class GitHub {
       );
     return { name: r.full_name, id: r.id };
   }
-  async connect(choice, confirm) {
+  async connect(
+    choice: import("./models").RepoChoice,
+    confirm: (name: string, create: boolean) => Promise<boolean>,
+  ) {
     const login = await this.account();
     if (login !== choice.login)
       throw Error("Le compte GitHub a changé. Recharge les dépôts.");
@@ -164,9 +178,9 @@ class GitHub {
       throw e;
     }
   }
-  login(onCode) {
+  login(onCode: (code: string) => void) {
     if (this.loginProcess) throw Error("Connexion déjà en cours.");
-    return new Promise((resolve, reject) => {
+    return new Promise<boolean>((resolve, reject) => {
       const child = spawn(
         "gh",
         [
@@ -182,7 +196,7 @@ class GitHub {
       this.loginProcess = child;
       let output = "",
         sent = false;
-      const inspect = (chunk) => {
+      const inspect = (chunk: Buffer) => {
         output = (output + chunk).slice(-2000);
         const code = output.match(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/);
         if (!sent && code) {
@@ -211,4 +225,4 @@ class GitHub {
     this.loginProcess?.kill();
   }
 }
-module.exports = { GitHub, env, credentials };
+export { GitHub, env, credentials };

@@ -36,7 +36,7 @@ try {
     run("xcrun", "stapler", "validate", app);
     fs.unlinkSync(zip);
     archive();
-    const { releaseRoot } = require("../updates");
+    const { releaseRoot } = require("../build/updates");
     const updateTo = {
       version,
       name: "Plume " + version,

@@ -1,4 +1,4 @@
-const paths = {
+const paths: Record<string, string> = {
   table: "M3 4h18v16H3zM3 9h18M3 14.5h18M10 9v11",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
   unlock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 7.9-1M12 14v3",
@@ -31,7 +31,7 @@ const paths = {
   right: "M9 6l6 6-6 6",
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2",
 };
-function icon(name) {
+function icon(name: string) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("aria-hidden", "true");
@@ -40,5 +40,5 @@ function icon(name) {
   svg.append(path);
   return svg;
 }
-for (const el of document.querySelectorAll("[data-icon]"))
+for (const el of document.querySelectorAll<HTMLElement>("[data-icon]"))
   el.prepend(icon(el.dataset.icon));

@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { newer, available, releaseRoot } = require("../updates");
+const { newer, available, releaseRoot } = require("../build/updates");
 test("versions stables uniquement et ordre numérique", () => {
   assert(newer("v1.10.0", "1.9.9"));
   for (const tag of ["v0.9.8", "v1.0.0", "v1.0.1-beta", "2.1.0/path", "main"])

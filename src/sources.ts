@@ -1,10 +1,10 @@
-const https = require("node:https");
-const dns = require("node:dns/promises");
-const ip = require("ipaddr.js");
-const { createHash } = require("node:crypto");
-const { diffLines } = require("diff");
+import * as https from "node:https";
+import * as dns from "node:dns/promises";
+import * as ip from "ipaddr.js";
+import { createHash } from "node:crypto";
+import { diffLines } from "diff";
 
-function publicURL(value) {
+function publicURL(value: string | URL) {
   let u;
   try {
     u = new URL(value);
@@ -24,37 +24,45 @@ function publicURL(value) {
   u.hash = "";
   return u;
 }
-function publicAddress(address) {
+function publicAddress(address: string) {
   const addr = ip.parse(address);
   if (addr.kind() !== "ipv4" || addr.range() !== "unicast")
     throw Error("Les adresses réseau internes sont exclues.");
   return address;
 }
 // Pin the address used for this request, checking each redirect separately.
-async function download(value, accept, max, signal, redirects = 0) {
+async function download(
+  value: string | URL,
+  accept: string,
+  max: number,
+  signal: AbortSignal,
+  redirects = 0,
+): Promise<{ url: string; bytes: Buffer; type: string }> {
   const url = publicURL(value);
   if (redirects > 4) throw Error("Trop de redirections.");
   const addresses = await dns.lookup(url.hostname, { family: 4, all: true });
   const address = publicAddress(addresses[0].address);
-  const response = await new Promise((resolve, reject) => {
-    const request = https.get(
-      url,
-      {
-        agent: false,
-        family: 4,
-        autoSelectFamily: false,
-        signal,
-        lookup: (_host, _options, done) => done(null, address, 4),
-        headers: {
-          "User-Agent": "Plume-Notes/" + require("./package.json").version,
-          Accept: accept,
-          "Accept-Encoding": "identity",
+  const response = await new Promise<import("node:http").IncomingMessage>(
+    (resolve, reject) => {
+      const request = https.get(
+        url,
+        {
+          agent: false,
+          family: 4,
+          ...{ autoSelectFamily: false },
+          signal,
+          lookup: (_host, _options, done) => done(null, address, 4),
+          headers: {
+            "User-Agent": "Plume-Notes/" + require("../package.json").version,
+            Accept: accept,
+            "Accept-Encoding": "identity",
+          },
         },
-      },
-      resolve,
-    );
-    request.on("error", reject);
-  });
+        resolve,
+      );
+      request.on("error", reject);
+    },
+  );
   if (
     response.statusCode >= 300 &&
     response.statusCode < 400 &&
@@ -90,7 +98,7 @@ async function download(value, accept, max, signal, redirects = 0) {
     type: response.headers["content-type"] || "",
   };
 }
-function resolveSource(value) {
+function resolveSource(value: string) {
   const url = publicURL(value.trim());
   const github =
     url.hostname === "github.com" &&
@@ -114,7 +122,7 @@ function resolveSource(value) {
   }
   return { url: url.href, request: url.href };
 }
-async function fetchSource(value) {
+async function fetchSource(value: string) {
   const info = resolveSource(value);
   const result = await download(
     info.request,
@@ -140,7 +148,7 @@ async function fetchSource(value) {
     throw Error("Document vide ou binaire.");
   return { ...info, base: info.base || result.url, text, html };
 }
-async function fetchImage(value, images) {
+async function fetchImage(value: string, images: import("./images").Images) {
   const { bytes } = await download(
     value,
     "image/png,image/jpeg,image/gif,image/webp",
@@ -149,12 +157,21 @@ async function fetchImage(value, images) {
   );
   return images.add(bytes);
 }
-const digest = (body) => createHash("sha256").update(body).digest("hex");
-function compare({ before, after, hash }) {
+const digest = (body: string) =>
+  createHash("sha256").update(body).digest("hex");
+function compare({
+  before,
+  after,
+  hash,
+}: {
+  before: string;
+  after: string;
+  hash?: string;
+}) {
   const parts = diffLines(before, after, { timeout: 350, maxEditLength: 1500 });
   return { edited: digest(before) !== hash, hash: digest(after), parts };
 }
-module.exports = {
+export {
   fetchSource,
   fetchImage,
   compare,

@@ -1,10 +1,10 @@
-const { repository } = require("./package.json");
+const { repository } = require("../package.json");
 const project = repository.url
   .replace(/^git\+https:\/\/github.com\//, "")
   .replace(/\.git$/, "");
 const releaseRoot = "https://github.com/" + project + "/releases";
 const stable = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-function newer(tag, current) {
+function newer(tag: string, current: string) {
   const a = stable.exec(tag),
     b = stable.exec(current);
   if (!a || !b) return false;
@@ -12,7 +12,7 @@ function newer(tag, current) {
     if (a[i] !== b[i]) return Number(a[i]) > Number(b[i]);
   return false;
 }
-async function available(current, arch, request = fetch) {
+async function available(current: string, arch: string, request = fetch) {
   const res = await request(
     "https://api.github.com/repos/" + project + "/releases/latest",
     {
@@ -26,7 +26,12 @@ async function available(current, arch, request = fetch) {
   );
   if (res.status === 404) throw Error("Aucune version publique disponible.");
   if (!res.ok) throw Error("GitHub indisponible. Réessaie plus tard.");
-  const release = await res.json();
+  const release: {
+    tag_name: string;
+    draft: boolean;
+    prerelease: boolean;
+    assets?: { name: string; browser_download_url: string }[];
+  } = await res.json();
   const tag = release.tag_name;
   if (release.draft || release.prerelease || !newer(tag, current)) return null;
   const name = "Plume-" + tag.replace(/^v/, "") + "-" + arch + ".dmg";
@@ -40,12 +45,15 @@ async function available(current, arch, request = fetch) {
     hasDisk: !!asset,
   };
 }
-function setupUpdates({ app, dialog, Menu, shell, autoUpdater }, win) {
+function setupUpdates(
+  { app, dialog, Menu, shell, autoUpdater }: typeof import("electron"),
+  win: Electron.BrowserWindow,
+) {
   const current = app.getVersion();
   let running = false,
     pending = false,
     seen = "";
-  const show = (options) =>
+  const show = (options: Electron.MessageBoxOptions) =>
     dialog.showMessageBox(win, { title: "Mises à jour de Plume", ...options });
   // Only a distribution signed by its developer may use Squirrel to install code.
   const signed =
@@ -80,7 +88,7 @@ function setupUpdates({ app, dialog, Menu, shell, autoUpdater }, win) {
         });
     });
   }
-  async function check(manual) {
+  async function check(manual: boolean) {
     if (running || pending || win.isDestroyed()) return;
     running = true;
     try {
@@ -153,4 +161,4 @@ function setupUpdates({ app, dialog, Menu, shell, autoUpdater }, win) {
     });
   }
 }
-module.exports = { setupUpdates, available, newer, releaseRoot };
+export { setupUpdates, available, newer, releaseRoot };

@@ -1,10 +1,10 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { createHash } = require("node:crypto");
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { createHash } from "node:crypto";
 const prefix = "Notes/.plume-images/";
 const filename = /^[a-f0-9]{64}\.(?:png|jpg|gif|webp)$/;
 const limit = 12 * 1024 * 1024;
-function identify(bytes) {
+function identify(bytes: Buffer) {
   if (!bytes.length || bytes.length > limit)
     throw Error("Choisis une image de 12 Mo maximum.");
   const header = bytes.subarray(0, 12).toString("hex");
@@ -17,10 +17,11 @@ function identify(bytes) {
   return createHash("sha256").update(bytes).digest("hex") + "." + ext;
 }
 class Images {
-  constructor(dir) {
+  readonly dir: string;
+  constructor(dir: string) {
     this.dir = path.join(dir, ".plume-images");
   }
-  file(name) {
+  file(name: string) {
     if (!filename.test(name)) throw Error("Référence d’image invalide.");
     const folder = fs.lstatSync(this.dir, { throwIfNoEntry: false });
     if (folder && !folder.isDirectory())
@@ -31,7 +32,7 @@ class Images {
       throw Error("Fichier image invalide.");
     return file;
   }
-  add(input, expected) {
+  add(input: Uint8Array, expected?: string) {
     const bytes = Buffer.from(input);
     const name = identify(bytes);
     if (expected && expected !== name)
@@ -43,20 +44,24 @@ class Images {
     else this.read(name);
     return name;
   }
-  read(name) {
+  read(name: string) {
     const bytes = fs.readFileSync(this.file(name));
     if (identify(bytes) !== name) throw Error("Image endommagée.");
     return bytes;
   }
-  url(name) {
+  url(name: string) {
     const mime = name.endsWith(".jpg") ? "jpeg" : name.split(".").pop();
     return (
       "data:image/" + mime + ";base64," + this.read(name).toString("base64")
     );
   }
   // Files are immutable. Never delete an attachment another note may still use.
-  async sync(vault, remote, files) {
-    const needed = new Set();
+  async sync(
+    vault: import("./vault").Vault,
+    remote: Map<string, string>,
+    files: Iterable<{ body: string }>,
+  ) {
+    const needed = new Set<string>();
     for (const { body } of files)
       for (const m of body.matchAll(
         /\]\(\/Notes\/\.plume-images\/([a-f0-9]{64}\.(?:png|jpg|gif|webp))\)/g,
@@ -82,4 +87,4 @@ class Images {
     }
   }
 }
-module.exports = { Images, prefix, filename };
+export { Images, prefix, filename };

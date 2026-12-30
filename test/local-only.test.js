@@ -4,7 +4,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   os = require("node:os");
 const { execFileSync } = require("node:child_process");
-const { Vault } = require("../vault");
+const { Vault } = require("../build/vault");
 function setup(t) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plume-local-"));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

@@ -1,7 +1,7 @@
 const { JSDOM } = require("jsdom"),
   fs = require("fs"),
   assert = require("node:assert/strict");
-const { Vault } = require("../vault"),
+const { Vault } = require("../build/vault"),
   v = new Vault(fs.mkdtempSync("/tmp/plume-ui-"));
 const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), {
   url: "https://localhost",
@@ -178,7 +178,9 @@ const wait = () => new Promise((r) => setTimeout(r, 20));
   w.plume.addImage = async (bytes) => v.images.add(bytes);
   w.plume.imageURL = async (name) => v.images.url(name);
   let printed;
-  w.plume.pdf = async () => {
+  w.plume.choosePDF = async () => "ticket";
+  w.plume.pdf = async (id) => {
+    assert.equal(id, "ticket");
     printed = $("#printNote").innerHTML;
     return true;
   };
@@ -213,9 +215,48 @@ const wait = () => new Promise((r) => setTimeout(r, 20));
   assert.match(printed, /data:image\/png;base64/);
   assert(!printed.includes("example.org"));
   assert.equal($("#printNote").innerHTML, "");
+  const previousURL = w.plume.imageURL;
+  w.plume.imageURL = async () => {
+    throw Error("absente");
+  };
+  $("#pdf").click();
+  await wait();
+  assert.match(printed, /Image indisponible/);
+  assert.equal($("#pdf").disabled, false);
+  w.plume.imageURL = previousURL;
+  w.plume.choosePDF = async () => null;
+  printed = null;
+  $("#pdf").click();
+  await wait();
+  assert.equal(printed, null);
+  assert.equal($("#pdf").disabled, false);
+  w.plume.choosePDF = async () => {
+    throw Error("fenêtre indisponible");
+  };
+  $("#pdf").click();
+  await wait();
+  assert.match($("#alert").textContent, /fenêtre indisponible/);
+  assert.equal($("#pdfLabel").textContent, "PDF");
+  assert(!$("#pdf").hasAttribute("aria-busy"));
+  let finishChoice,
+    clicks = 0;
+  w.plume.choosePDF = () =>
+    new Promise((resolve) => {
+      finishChoice = resolve;
+      clicks++;
+    });
+  $("#pdf").click();
+  $("#pdf").click();
+  assert.equal(clicks, 1);
+  assert.equal($("#pdfLabel").textContent, "Choix…");
+  assert.equal($("#pdf").disabled, false);
+  finishChoice(null);
+  await wait();
+  assert.equal($("#pdfLabel").textContent, "PDF");
+  assert(!$("#pdf").hasAttribute("aria-busy"));
   // Only test against an isolated vault, never the user's repository.
   const source = "https://example.org/article";
-  const sources = require("../sources");
+  const sources = require("../build/sources");
   w.plume.importNotes = (batch) => v.importNotes(batch);
   w.plume.compareSource = sources.compare;
   let paragraph = "Premier contenu en **Markdown**.";
@@ -274,7 +315,7 @@ const wait = () => new Promise((r) => setTimeout(r, 20));
   assert.match(article.body, /\*\*mot\*\*/);
   assert.match(article.body, /https:\/\/example.org\/page/);
   assert(!article.body.includes("exclure") && !article.body.includes("alert("));
-  const { localPicker } = require("../local-picker");
+  const { localPicker } = require("../build/local-picker");
   const path = require("node:path");
   const root = path.join(v.root, "Cours");
   fs.mkdirSync(path.join(root, "Été"), { recursive: true });
@@ -409,19 +450,19 @@ const wait = () => new Promise((r) => setTimeout(r, 20));
   await wait();
   assert.equal(choice.name, "carnet-perso");
   assert.equal(choice.create, true);
-  $("#createLocal").click()
-  await wait()
-  typeBody("| Projet | Avis |\n| --- | --- |\n| Plume | Test |")
-  await new Promise(resolve=>setTimeout(resolve,300))
-  const widget=cm.getLineHandle(0).widgets[0].node
-  widget.querySelector("td:last-child").click()
-  const cell=widget.querySelector("textarea")
-  cell.value="En cours"
-  cell.dispatchEvent(new w.Event("input"))
-  await new Promise(resolve=>setTimeout(resolve,440))
-  assert(v.list().notes.some(n=>n.body.endsWith("| Plume | En cours |")))
-  $("#preview").click()
-  assert.equal($("article td:last-child").textContent,"En cours")
+  $("#createLocal").click();
+  await wait();
+  typeBody("| Projet | Avis |\n| --- | --- |\n| Plume | Test |");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const widget = cm.getLineHandle(0).widgets[0].node;
+  widget.querySelector("td:last-child").click();
+  const cell = widget.querySelector("textarea");
+  cell.value = "En cours";
+  cell.dispatchEvent(new w.Event("input"));
+  await new Promise((resolve) => setTimeout(resolve, 440));
+  assert(v.list().notes.some((n) => n.body.endsWith("| Plume | En cours |")));
+  $("#preview").click();
+  assert.equal($("article td:last-child").textContent, "En cours");
   console.log("UI OK");
 })().finally(() => {
   w.close();

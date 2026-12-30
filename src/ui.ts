@@ -1,9 +1,12 @@
-const parentOf = (id) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
-const leaf = (id) => id.split("/").pop();
-const joinPath = (dir, name) => (dir ? dir + "/" + name : name);
-const inside = (id, path) => id === path || id.startsWith(path + "/");
-const favorite = (n) => data.favorites?.includes(leaf(n.id));
-const tagsOf = (body) => [
+type NoteRecord = import("./models").Note;
+type DragItem = { source: string; folder?: boolean };
+const parentOf = (id: string) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
+const leaf = (id: string) => id.split("/").pop();
+const joinPath = (dir: string, name: string) => (dir ? dir + "/" + name : name);
+const inside = (id: string, path: string) =>
+  id === path || id.startsWith(path + "/");
+const favorite = (n: NoteRecord) => data.favorites?.includes(leaf(n.id));
+const tagsOf = (body: string) => [
   ...new Set(
     Array.from(
       body
@@ -13,7 +16,7 @@ const tagsOf = (body) => [
     ),
   ),
 ];
-const views = {
+const views: Record<string, string> = {
   notes: "Toutes les notes",
   star: "Favoris",
   inbox: "Sans dossier",
@@ -21,15 +24,19 @@ const views = {
 let scope = "notes",
   pathFilter = "",
   alpha = localStorage.sort === "alpha",
-  drag;
-const closed = new Set(JSON.parse(localStorage.collapsed || "[]"));
-const node = (tag, txt = "", cls = "") => {
+  drag: DragItem | null;
+const collapsedFolders = new Set(JSON.parse(localStorage.collapsed || "[]"));
+const node = <T extends keyof HTMLElementTagNameMap>(
+  tag: T,
+  txt = "",
+  cls = "",
+) => {
   const el = document.createElement(tag);
   el.className = cls;
   el.textContent = txt;
   return el;
 };
-function button(title, symbol, click) {
+function button(title: string, symbol: string | null, click: () => void) {
   const b = node("button");
   b.title = title;
   b.setAttribute("aria-label", title);
@@ -46,7 +53,7 @@ function visible() {
     alpha ? titleOf(a).localeCompare(titleOf(b), "fr") : b.date - a.date,
   );
 }
-function matches(n, key, value) {
+function matches(n: NoteRecord, key: string, value: string) {
   switch (key) {
     case "folder":
       return inside(n.id, value);
@@ -60,7 +67,7 @@ function matches(n, key, value) {
       return true;
   }
 }
-function filter(key, value = "") {
+function filter(key: string, value = "") {
   job(async () => {
     await flush();
     scope = key;
@@ -71,7 +78,7 @@ function filter(key, value = "") {
     $("nav").scrollTop = 0;
   });
 }
-function draggable(el, item) {
+function draggable(el: HTMLElement, item: DragItem) {
   el.draggable = true;
   el.ondragstart = (e) => {
     drag = item;
@@ -85,7 +92,7 @@ function draggable(el, item) {
       .forEach((x) => x.classList.remove("drop"));
   };
 }
-function target(el, dir) {
+function target(el: HTMLElement, dir: string) {
   el.ondragover = (e) => {
     if (
       !drag ||
@@ -97,7 +104,8 @@ function target(el, dir) {
     el.classList.add("drop");
   };
   el.ondragleave = (e) => {
-    if (!el.contains(e.relatedTarget)) el.classList.remove("drop");
+    if (!(e.relatedTarget instanceof Node) || !el.contains(e.relatedTarget))
+      el.classList.remove("drop");
   };
   el.ondrop = (e) => {
     e.preventDefault();
@@ -112,7 +120,7 @@ function target(el, dir) {
     );
   };
 }
-function localRoot(id) {
+function localRoot(id: string) {
   if (!id) return "";
   const key = id.normalize("NFC").toLowerCase();
   return (
@@ -121,14 +129,14 @@ function localRoot(id) {
       .sort((a, b) => a.length - b.length)[0] || ""
   );
 }
-function privacyLabel(id) {
+function privacyLabel(id: string) {
   const inherited = localRoot(parentOf(id));
   if (inherited) return "Sur ce Mac · hérité de " + inherited;
   return localRoot(id)
     ? "Réactiver la synchronisation GitHub"
     : "Garder sur ce Mac, sans synchronisation GitHub";
 }
-function togglePrivacy(id, folder = false) {
+function togglePrivacy(id: string, folder = false) {
   if (!id || localRoot(parentOf(id))) return;
   if (busy) {
     warn(
@@ -153,7 +161,7 @@ function sidebar() {
   for (const n of data.notes)
     for (const t of tagsOf(n.body)) tags.set(t, (tags.get(t) || 0) + 1);
   for (const id of ["views", "folders", "tags"]) $("#" + id).replaceChildren();
-  function row(key, value, label, count) {
+  function row(key: string, value: string, label: string, count?: number) {
     const b = button(label, key, () => filter(key, value));
     b.append(
       node("span", label),
@@ -173,16 +181,16 @@ function sidebar() {
     if (key !== "star") target(b, "");
     $("#views").append(b);
   }
-  function tree(dir, container) {
+  function tree(dir: string, container: HTMLElement) {
     for (const f of folders.filter((x) => parentOf(x) === dir)) {
       const line = node("div", "", "folderLine"),
         b = row("folder", f, leaf(f));
       const toggle = button(
-        closed.has(f) ? "Déplier" : "Replier",
-        closed.has(f) ? "right" : "down",
+        collapsedFolders.has(f) ? "Déplier" : "Replier",
+        collapsedFolders.has(f) ? "right" : "down",
         () => {
-          if (!closed.delete(f)) closed.add(f);
-          localStorage.collapsed = JSON.stringify([...closed]);
+          if (!collapsedFolders.delete(f)) collapsedFolders.add(f);
+          localStorage.collapsed = JSON.stringify([...collapsedFolders]);
           sidebar();
         },
       );
@@ -208,7 +216,7 @@ function sidebar() {
       draggable(b, { source: f, folder: true });
       target(line, f);
       container.append(line);
-      if (!closed.has(f)) {
+      if (!collapsedFolders.has(f)) {
         const children = node("div", "", "children");
         container.append(children);
         tree(f, children);
@@ -226,7 +234,12 @@ function sidebar() {
     $("#tags").append(row("hash", t, t, tags.get(t)));
   if (!tags.size) $("#tags").append(node("p", "Écris #idée dans une note."));
 }
-function organize(action, source, target = "", localOnly = false) {
+function organize(
+  action: import("./models").Organize["action"],
+  source: string,
+  target = "",
+  localOnly = false,
+) {
   return job(async () => {
     await flush();
     if (!api.organize)
@@ -262,7 +275,7 @@ function organize(action, source, target = "", localOnly = false) {
       scope = pathFilter ? "folder" : "inbox";
       $("#query").value = "";
     }
-    for (let d = pathFilter; d; d = parentOf(d)) closed.delete(d);
+    for (let d = pathFilter; d; d = parentOf(d)) collapsedFolders.delete(d);
     const list = visible(),
       next = list.find((n) => n.id === id) || list[0];
     if (next && next.id === current?.id && next.rev === current.rev) refresh();
@@ -270,7 +283,7 @@ function organize(action, source, target = "", localOnly = false) {
     schedule();
   });
 }
-function manage(action, source) {
+function manage(action: "rename" | "delete" | "move", source: string) {
   const modal = $("#manage"),
     name = $("#name"),
     dest = $("#destination");
@@ -319,7 +332,7 @@ function manage(action, source) {
   if (!name.hidden) name.select();
 }
 
-const $ = (s) => document.querySelector(s),
+const $ = <T extends string>(s: T) => document.querySelector(s) as Selected<T>,
   api = window.plume,
   editor = CodeMirror($("#body"), {
     mode: {
@@ -346,22 +359,30 @@ const $ = (s) => document.querySelector(s),
 const tables = attachTables(editor, changed, (href) =>
   api.openSource(href).catch((e) => warn(e.message)),
 );
-let data = { notes: [] },
-  current,
+let data: Awaited<ReturnType<typeof api.list>> = {
+    notes: [],
+    folders: [],
+    localOnly: [],
+    favorites: [],
+    url: undefined,
+    last: undefined,
+    pending: false,
+  },
+  current: import("./models").Note | undefined,
   dirty = false,
   busy = false,
-  timer,
-  auto,
+  timer: ReturnType<typeof setTimeout>,
+  auto: ReturnType<typeof setTimeout>,
   queue = Promise.resolve();
 function warn(message = "") {
   $("#alert").hidden = !message;
   $("#alert").textContent = message;
 }
-function setLocked(value) {
+function setLocked(value: boolean) {
   titleInput.readOnly = value;
   editor.setOption("readOnly", value);
 }
-function job(fn) {
+function job(fn: () => Promise<void>) {
   queue = queue
     .then(async () => {
       const lock = fn !== flush;
@@ -379,13 +400,13 @@ function job(fn) {
   return queue;
 }
 const titleInput = $("#title");
-const titleOf = (n) =>
+const titleOf = (n: import("./models").Note) =>
   n.body
     .trim()
     .split("\n")[0]
     .replace(/^#+\s*/, "")
     .trim() || "Sans titre";
-const dateLabel = (date) =>
+const dateLabel = (date: number) =>
   new Date(date).toLocaleDateString("fr-FR", {
     day: "numeric",
     month: "short",
@@ -413,7 +434,7 @@ function refresh() {
   sidebar();
   $("#scope").textContent =
     views[scope] || (scope === "hash" ? "#" + pathFilter : leaf(pathFilter));
-  $("#count").textContent = notes.length;
+  $("#count").textContent = String(notes.length);
   $("#sort").title = alpha ? "Trier par date" : "Trier par titre";
   $("#sort").classList.toggle("on", alpha);
   for (const n of notes) {
@@ -510,7 +531,7 @@ function refresh() {
           });
   $("#recover").hidden = !!data.url;
 }
-function indentText(cm) {
+function indentText(cm: Editor) {
   if (
     cm.somethingSelected() ||
     /^\s*(?:[-*+]|\d+[.)])\s/.test(cm.getLine(cm.getCursor().line))
@@ -520,7 +541,11 @@ function indentText(cm) {
 }
 const imagePath =
   /^\/Notes\/\.plume-images\/([a-f0-9]{64}\.(?:png|jpg|gif|webp))$/;
-function renderMarkdown(container, markdown) {
+function renderMarkdown(
+  container: HTMLElement,
+  markdown: string,
+  missing?: () => void,
+) {
   const renderer = new marked.Renderer();
   renderer.image = ({ href, text }) => {
     const name = imagePath.exec(href)?.[1];
@@ -529,7 +554,7 @@ function renderMarkdown(container, markdown) {
     return span.outerHTML;
   };
   container.innerHTML = DOMPurify.sanitize(
-    marked.parse(markdown, { renderer }),
+    marked.parse(markdown, { renderer, async: false }),
     {
       USE_PROFILES: { html: true },
       FORBID_TAGS: [
@@ -556,24 +581,27 @@ function renderMarkdown(container, markdown) {
     }
   }
   return Promise.all(
-    [...container.querySelectorAll("span[data-photo]")].map(async (slot) => {
-      const img = node("img");
-      img.alt = slot.textContent;
-      try {
-        img.src = await api.imageURL(slot.dataset.photo);
-        slot.replaceWith(img);
-        if (img.decode) await img.decode();
-      } catch {
-        const fallback = node("span", "Image indisponible · " + img.alt);
-        if (slot.parentNode) slot.replaceWith(fallback);
-        else img.replaceWith(fallback);
-        throw Error("Image indisponible : " + img.alt);
-      }
-    }),
+    [...container.querySelectorAll<HTMLElement>("span[data-photo]")].map(
+      async (slot) => {
+        const img = node("img");
+        img.alt = slot.textContent;
+        try {
+          img.src = await api.imageURL(slot.dataset.photo);
+          slot.replaceWith(img);
+          if (img.decode) await img.decode();
+        } catch {
+          const fallback = node("span", "Image indisponible · " + img.alt);
+          if (slot.parentNode) slot.replaceWith(fallback);
+          else img.replaceWith(fallback);
+          if (missing) missing();
+          else throw Error("Image indisponible : " + img.alt);
+        }
+      },
+    ),
   );
 }
 const pictures = new Map();
-let pictureTimer;
+let pictureTimer: ReturnType<typeof setTimeout>;
 function updatePictures() {
   clearTimeout(pictureTimer);
   const keep = new Set();
@@ -623,7 +651,7 @@ function updatePictures() {
       }
   });
 }
-function insertImages(files, position) {
+function insertImages(files: File[] | FileList, position?: Pos) {
   const selected = Array.from(files).filter((f) => f.type.startsWith("image/"));
   if (!selected.length || !current) return;
   const note = current.id;
@@ -653,8 +681,8 @@ function insertImages(files, position) {
 }
 $("#image").onclick = () => $("#imageFile").click();
 $("#imageFile").onchange = (e) => {
-  insertImages(e.target.files);
-  e.target.value = "";
+  insertImages($("#imageFile").files);
+  $("#imageFile").value = "";
 };
 $("#body").addEventListener(
   "paste",
@@ -681,23 +709,56 @@ $("#body").ondrop = (e) => {
     editor.coordsChar({ left: e.clientX, top: e.clientY }, "window"),
   );
 };
-$("#pdf").onclick = () =>
-  job(async () => {
-    if (!current) return;
-    await flush();
-    const page = $("#printNote");
-    $("#pdf").disabled = true;
-    try {
-      await renderMarkdown(page, content());
-      if (await api.pdf(titleInput.value || titleOf(current)))
-        $("#saved").textContent = "PDF exporté";
-    } finally {
-      page.replaceChildren();
-      $("#pdf").disabled = false;
-    }
-  });
+$("#pdf").onclick = async () => {
+  const button = $("#pdf");
+  if (!current || button.hasAttribute("aria-busy")) return;
+  const page = $("#printNote");
+  const snapshot = content();
+  const title = titleInput.value || titleOf(current);
 
-function mode(preview) {
+  button.setAttribute("aria-busy", "true");
+  const label = $("#pdfLabel");
+  label.textContent = "Choix…";
+  let deadline: ReturnType<typeof setTimeout>;
+  try {
+    const ticket = await api.choosePDF(title);
+    if (!ticket) return;
+    label.textContent = "Préparation…";
+    let missing = false;
+    const timeout = new Promise<never>((_, reject) => {
+      deadline = setTimeout(
+        () =>
+          reject(Error("Préparation du PDF trop longue. Réessaie l’export.")),
+        15000,
+      );
+    });
+    const staging = document.createElement("section");
+    await Promise.race([
+      renderMarkdown(staging, snapshot, () => {
+        missing = true;
+      }),
+      timeout,
+    ]);
+    page.replaceChildren(...staging.childNodes);
+    label.textContent = "Export…";
+    await api.pdf(ticket);
+    $("#saved").textContent = "PDF exporté";
+    if (missing)
+      warn(
+        "PDF exporté avec des images indisponibles. Leur emplacement est indiqué dans le document.",
+      );
+  } catch (error) {
+    warn("Export PDF impossible · " + error.message);
+  } finally {
+    clearTimeout(deadline);
+    page.replaceChildren();
+
+    button.removeAttribute("aria-busy");
+    label.textContent = "PDF";
+  }
+};
+
+function mode(preview: boolean) {
   if (preview) tables.finish();
   $("#addTable").hidden = preview;
   $("#tableSource").disabled = preview;
@@ -709,7 +770,9 @@ function mode(preview) {
   $("#preview").hidden = preview;
   $("#tag").hidden = preview;
   $("#preview").classList.toggle("active", preview);
-  document.querySelectorAll("[data-md]").forEach((b) => (b.disabled = preview));
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-md]")
+    .forEach((b) => (b.disabled = preview));
   if (preview) {
     renderMarkdown($("article"), editor.getValue()).catch((e) =>
       warn(e.message),
@@ -724,7 +787,7 @@ function stats() {
     .filter(Boolean).length;
   $("#words").textContent = n + (n === 1 ? " mot" : " mots");
 }
-function select(n) {
+function select(n: import("./models").Note | undefined) {
   current = n;
   $("#editor").hidden = !n;
   $("#welcome").hidden = !!n;
@@ -789,7 +852,7 @@ function changed() {
   clearTimeout(timer);
   timer = setTimeout(() => job(flush), 350);
 }
-function theme(dark) {
+function theme(dark: boolean) {
   document.body.classList.toggle("dark", !!dark);
   $("#theme").replaceChildren(icon(dark ? "sun" : "moon"));
   $("#theme").title = dark ? "Mode clair" : "Mode sombre";
@@ -804,7 +867,7 @@ $("#theme").onclick = () => {
   theme(dark);
   localStorage.theme = dark ? "dark" : "light";
 };
-function focusMode(enabled) {
+function focusMode(enabled: boolean) {
   document.body.classList.toggle("focus", enabled);
   $("#focus").title = enabled
     ? "Quitter le mode concentration (Échap)"
@@ -855,7 +918,7 @@ folderForm.onsubmit = async (e) => {
     error.textContent = "Indique un nom sans /.";
     return;
   }
-  const submit = folderForm.querySelector("[type=submit]");
+  const submit = folderForm.querySelector<HTMLButtonElement>("[type=submit]");
   if (submit.disabled) return;
   submit.disabled = true;
   const target = joinPath(folderParent, name);
@@ -907,7 +970,7 @@ editor.on("mousedown", (cm, event) => {
   if (
     event.button !== 0 ||
     cm.getOption("readOnly") ||
-    !event.target.closest(".cm-formatting-task")
+    !(event.target as Element).closest(".cm-formatting-task")
   )
     return;
   const pos = cm.coordsChar(
@@ -947,7 +1010,8 @@ $("#create").onclick =
         await flush();
         const folder = scope === "folder" ? pathFilter : "";
         const n = await api.save({
-          localOnly: event.target.closest("button").id === "createLocal",
+          localOnly:
+            (event.target as Element).closest("button").id === "createLocal",
           body: "# " + (scope === "hash" ? "\n\n#" + pathFilter : ""),
           folder,
         });
@@ -986,7 +1050,7 @@ $("#write").onclick = () => {
   editor.focus();
 };
 $("#preview").onclick = () => mode(true);
-for (const btn of document.querySelectorAll("[data-md]"))
+for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-md]"))
   btn.onclick = () => {
     if (editor.getOption("readOnly")) return;
     const mark = btn.dataset.md,
@@ -1020,7 +1084,7 @@ const settings = githubSettings(
   (target) => job(() => sync(target)),
 );
 $("#github").onclick = $("#recover").onclick = settings;
-async function sync(url) {
+async function sync(url?: string | import("./models").RepoChoice) {
   if (busy) return;
   if (!url && !data.url) return settings();
   await flush();
@@ -1067,7 +1131,7 @@ document.addEventListener("keydown", (e) => {
   if ($("dialog[open]") || document.activeElement === folderName) return;
   if (e.key === "Escape") focusMode(false);
   if (!(e.metaKey || e.ctrlKey)) return;
-  const commands = {
+  const commands: Record<string, () => void> = {
     p: () => {
       if (current) $("#pdf").click();
     },
@@ -1114,7 +1178,7 @@ setupImports({
       await fn();
     }),
   commit: async (batch, update, missed) => {
-    let id;
+    let id: string;
     if (update) {
       const old = update.note;
       if (current?.id !== old.id || current.rev !== old.rev)

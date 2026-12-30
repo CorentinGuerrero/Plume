@@ -9,7 +9,7 @@ const {
   resolveSource,
   publicURL,
   publicAddress,
-} = require("../sources");
+} = require("../build/sources");
 
 test("dépôt GitHub public, fichier Markdown et URL non autorisées", () => {
   assert.equal(

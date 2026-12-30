@@ -4,8 +4,8 @@ const path = require("node:path"),
   fs = require("node:fs"),
   os = require("node:os");
 const { execFileSync } = require("node:child_process");
-const { GitHub } = require("../github");
-const { Vault } = require("../vault");
+const { GitHub } = require("../build/github");
+const { Vault } = require("../build/vault");
 
 const sample = {
   id: 25,

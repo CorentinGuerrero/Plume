@@ -3,7 +3,7 @@ const { test } = require("node:test"),
 const fs = require("node:fs"),
   path = require("node:path"),
   os = require("node:os");
-const { Vault, github } = require("../vault");
+const { Vault, github } = require("../build/vault");
 test("validation", () => {
   assert.equal(
     github("git@github.com:me/notes.git"),
@@ -154,6 +154,21 @@ test("ouverture d’un profil existant sans réécriture", (t) => {
   vault.organize({ action: "create", target: "Projets" });
   assert.equal(fs.readFileSync(file, "utf8"), body);
   assert.equal(fs.readFileSync(vault.conf, "utf8"), config);
+});
+test("réglages illisibles mis de côté, notes conservées et aucun envoi possible", async (t) => {
+  for (const broken of ['{"base":{', "", "null", "[]", "{}"]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "plume-damaged-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(root, "Notes"));
+    fs.writeFileSync(path.join(root, "Notes", "existant.md"), "# Là");
+    fs.writeFileSync(path.join(root, "state.json"), broken);
+    const vault = new Vault(root);
+    assert.equal(vault.list().notes[0].body, "# Là");
+    assert.equal(fs.readFileSync(vault.damaged, "utf8"), broken);
+    assert(!fs.existsSync(vault.conf));
+    await assert.rejects(vault.sync(), /Dépôt absent/);
+    assert.equal(new Vault(root).damaged, undefined);
+  }
 });
 test("images binaires dédupliquées, synchronisées et restaurées après déplacement", async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plume-images-"));

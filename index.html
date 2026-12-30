@@ -112,8 +112,8 @@
         <div class="grow"></div>
         <div id="actions" hidden>
           <button id="privacy" title="Gérer la synchronisation"></button>
-          <button id="pdf" title="Exporter en PDF (⌘ P)" data-icon="download">
-            PDF
+          <button type="button" id="pdf" title="Exporter en PDF (⌘ P)" data-icon="download">
+            <span id="pdfLabel" aria-live="polite">PDF</span>
           </button>
           <button
             id="star"
@@ -343,10 +343,10 @@
       </div>
     </dialog>
     <script src="node_modules/@mozilla/readability/Readability.js"></script>
-    <script src="importer.js"></script>
-    <script src="icons.js"></script>
-    <script src="github-ui.js"></script>
-    <script src="tables.js"></script>
-    <script src="ui.js"></script>
+    <script src="build/importer.js"></script>
+    <script src="build/icons.js"></script>
+    <script src="build/github-ui.js"></script>
+    <script src="build/tables.js"></script>
+    <script src="build/ui.js"></script>
   </body>
 </html>

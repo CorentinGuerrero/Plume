@@ -1,4 +1,4 @@
-function safeLink(raw, base) {
+function safeLink(raw: string, base?: string) {
   if (!raw) return "";
   try {
     const u = new URL(raw, base);
@@ -7,7 +7,45 @@ function safeLink(raw, base) {
   } catch {}
   return "";
 }
-function webNote(source) {
+type ImportFile = NonNullable<
+  Awaited<ReturnType<Window["plume"]["pickImport"]>>
+>[number];
+interface ImportItem {
+  title: string;
+  body: string;
+  folder: string;
+  url?: string;
+  path?: string;
+  originalTitle?: string;
+  header?: string;
+  assets?: Map<string, ImportFile>;
+  suggestions?: string[];
+}
+interface RefreshSource {
+  note: import("./models").Note;
+  annotations: string;
+  copy: boolean;
+}
+interface ImportOptions {
+  api: Window["plume"];
+  render: typeof renderMarkdown;
+  context: () => {
+    note: import("./models").Note;
+    folders: string[];
+    localRoot: typeof localRoot;
+    folder: string;
+    connected: boolean;
+  };
+  commit: (
+    batch: import("./models").Draft[],
+    update: RefreshSource | null,
+    missed: number,
+  ) => Promise<void>;
+  run: (fn: () => Promise<void>) => Promise<void>;
+}
+function webNote(
+  source: Awaited<ReturnType<Window["plume"]["fetchSource"]>>,
+): ImportItem {
   const { text, base, url, repo, html } = source;
   let title = repo || new URL(url).hostname,
     body = text;
@@ -25,7 +63,7 @@ function webNote(source) {
         safeLink(el.getAttribute(attr) || el.getAttribute("data-src"), base),
       );
     }
-    const article = new Readability(doc.cloneNode(true), {
+    const article = new Readability(doc.cloneNode(true) as Document, {
       charThreshold: 80,
       maxElemsToParse: 50000,
       serializer: (el) => el,
@@ -40,9 +78,9 @@ function webNote(source) {
     )
       .replace(/\s+/g, " ")
       .trim();
-    function markdown(el) {
+    function markdown(el: Node): string {
       if (el.nodeType === 3) return el.textContent.replace(/\s+/g, " ");
-      if (el.nodeType !== 1) return "";
+      if (!(el instanceof Element)) return "";
       const tag = el.tagName.toLowerCase();
       if (tag === "pre")
         return "\n\n```\n" + el.textContent.trimEnd() + "\n```\n\n";
@@ -57,7 +95,7 @@ function webNote(source) {
           base,
         );
         const label = (
-          tag === "img" ? el.alt || "Image" : value || href
+          tag === "img" ? el.getAttribute("alt") || "Image" : value || href
         ).replace(/[\[\]]/g, "");
         return href
           ? (tag === "img" ? "!" : "") + "[" + label + "](" + href + ")"
@@ -132,7 +170,7 @@ function webNote(source) {
     ],
   };
 }
-function sourceInfo(text) {
+function sourceInfo(text: string) {
   const m = text.match(
     /\n\n\[plume-source\]: <(https:\/\/[^>\s]+)> "(\d{4}-\d\d-\d\d) ([a-f0-9]{64}) ([01])"$/,
   );
@@ -145,10 +183,10 @@ function sourceInfo(text) {
     suffix: m[0],
   };
 }
-function localPath(file) {
+function localPath(file: ImportFile) {
   return (file.relative || file.name).normalize("NFC");
 }
-async function localNotes(files) {
+async function localNotes(files: ImportFile[]) {
   const paths = files.filter(
     (f) =>
       !localPath(f)
@@ -201,7 +239,7 @@ async function localNotes(files) {
   }
   return notes;
 }
-function localImage(item, src) {
+function localImage(item: ImportItem, src: string) {
   if (!item.assets || /^(?:[a-z]+:|\/)/i.test(src)) return;
   try {
     const parts = item.path.split("/").slice(0, -1);
@@ -216,7 +254,12 @@ function localImage(item, src) {
     return;
   }
 }
-async function withImages(item, api, online, progress) {
+async function withImages(
+  item: ImportItem,
+  api: Window["plume"],
+  online: boolean,
+  progress: (message: string) => void,
+) {
   const pattern = /!\[([^\]\n]*)\]\((?:<([^>]+)>|([^\s)]+))(?:\s+"[^"]*")?\)/g;
   const seen = new Map();
   let body = "",
@@ -259,8 +302,9 @@ async function withImages(item, api, online, progress) {
   }
   return { body: body + item.body.slice(start), missed };
 }
-function setupImports({ api, render, context, commit, run }) {
-  const el = (id) => document.getElementById(id);
+function setupImports({ api, render, context, commit, run }: ImportOptions) {
+  const el = <T extends string>(id: T) =>
+    document.getElementById(id) as Control<T>;
   const modal = el("importer"),
     status = el("importState"),
     apply = el("doImport"),
@@ -269,27 +313,29 @@ function setupImports({ api, render, context, commit, run }) {
     title = el("importTitle"),
     tags = el("importTags");
   const boundary = "\n\n## Mes annotations\n";
-  let items = [],
+  let items: ImportItem[] = [],
     index = 0,
-    update = null,
+    update: RefreshSource | null = null,
     session = 0,
     locked = false;
-  function message(text) {
+  function message(text: string) {
     status.textContent = text;
   }
-  function lock(value, reading = false) {
+  function lock(value: boolean, reading = false) {
     locked = value;
-    for (const field of modal.querySelectorAll("button,input,select"))
+    for (const field of modal.querySelectorAll<
+      HTMLInputElement | HTMLButtonElement | HTMLSelectElement
+    >("button,input,select"))
       field.disabled = value && !(reading && field.id === "importCancel");
   }
-  function show(item) {
+  function show(item: ImportItem) {
     title.value = item.title;
     el("importPreview").scrollTop = 0;
     render(el("importPreview"), item.body).catch(() =>
       message("Certaines images sont indisponibles."),
     );
   }
-  function ready(notes) {
+  function ready(notes: ImportItem[]) {
     items = notes;
     index = 0;
     el("importReview").hidden = false;
@@ -359,7 +405,10 @@ function setupImports({ api, render, context, commit, run }) {
     modal.showModal();
     el("importURL").focus();
   }
-  async function load(fn, initial = "Lecture du contenu…") {
+  async function load(
+    fn: () => Promise<ImportItem[] | null>,
+    initial = "Lecture du contenu…",
+  ) {
     const token = ++session;
     lock(true, true);
     message(initial);
@@ -403,7 +452,7 @@ function setupImports({ api, render, context, commit, run }) {
       el("inspectURL").click();
     }
   };
-  for (const type of ["Files", "Directory"]) {
+  for (const type of ["Files", "Directory"] as const) {
     el("choose" + type).onclick = () =>
       load(
         async () => {
@@ -469,7 +518,11 @@ function setupImports({ api, render, context, commit, run }) {
         summary.textContent = "Voir les différences avec la note";
         diff.append(summary);
         for (const change of result.parts || [
-          { value: "Comparaison trop volumineuse. Vérifie l’aperçu." },
+          {
+            added: false,
+            removed: false,
+            value: "Comparaison trop volumineuse. Vérifie l’aperçu.",
+          },
         ]) {
           const line = document.createElement(
             change.added ? "ins" : change.removed ? "del" : "span",
