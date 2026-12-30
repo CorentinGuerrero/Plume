@@ -34,6 +34,8 @@ const calls = {
   saveSettings: channel("saveSettings"),
   transcribe: channel("transcribe"),
   related: channel("related"),
+  openAtLogin: channel("openAtLogin"),
+  captureAnswer: channel("captureAnswer"),
   connectTool: channel("connectTool"),
   list: channel("list"),
   organize: channel("organize"),
@@ -59,6 +61,14 @@ const bridge = {
   },
   onAI: (fn: (chunk: { run: number; text: string }) => void) => {
     ipcRenderer.on("ai-chunk", (_, chunk) => fn(chunk));
+  },
+  onCaptureOffer: (
+    fn: (offer: { token: string; id: string; text: string }) => void,
+  ) => {
+    ipcRenderer.on("capture-offer", (_, offer) => fn(offer));
+  },
+  onCaptured: (fn: (result: { id?: string; error?: string }) => void) => {
+    ipcRenderer.on("captured", (_, result) => fn(result));
   },
   onSettings: (fn: () => void) => {
     ipcRenderer.on("settings", () => fn());

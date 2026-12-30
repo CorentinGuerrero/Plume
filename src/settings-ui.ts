@@ -34,6 +34,8 @@ function setupSettings({
         .some((key) => (key === "tools" ? !prefs.tools.length : !values[key]));
     for (const row of dialog.querySelectorAll<HTMLElement>("[data-tool]"))
       row.hidden = !prefs.tools.includes(row.dataset.tool);
+    el("prefLogin").checked = prefs.login;
+    el("prefKeyTaken").hidden = !prefs.capture || !prefs.captureTaken;
     el("prefNoTool").hidden = !!prefs.tools.length;
   }
   // One change after the other: the last one always wins.
@@ -56,6 +58,21 @@ function setupSettings({
     box.onchange = () => save({ [box.dataset.pref]: box.checked });
   for (const list of lists)
     list.onchange = () => save({ [list.dataset.pref]: list.value });
+  el("prefLogin").onchange = async () => {
+    const on = el("prefLogin").checked;
+    try {
+      prefs = await api.openAtLogin(on);
+      draw();
+      say(
+        prefs.login === on
+          ? "Enregistré."
+          : "macOS n’a pas accepté. Ajoute Plume dans Réglages Système → Général → Ouverture.",
+      );
+    } catch (e) {
+      draw();
+      say(reason(e));
+    }
+  };
   el("prefWords").onchange = () =>
     save({ words: el("prefWords").value.split("\n") });
   for (const b of dialog.querySelectorAll<HTMLButtonElement>("[data-connect]"))

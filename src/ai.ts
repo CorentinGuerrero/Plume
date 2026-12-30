@@ -8,7 +8,8 @@ import { diffWordsWithSpace } from "diff";
 import { extracts, type Extract, type Source } from "./search";
 import { budgets, defaults, tokens, type Settings } from "./settings";
 import { masker } from "./redact";
-import { namesIn } from "./helper";
+import { faithful } from "./journal";
+import { hasAppleModel, namesIn, writeWithApple } from "./helper";
 
 export interface Engine {
   id: string;
@@ -38,6 +39,8 @@ export interface AIRequest {
 }
 interface Model {
   name: string;
+  // Built into macOS instead of served by Ollama.
+  apple?: boolean;
   size?: number;
   remote_host?: string;
   remote_model?: string;
@@ -51,6 +54,7 @@ interface Options {
   settings?: () => Settings;
   // Replaced in tests only.
   names?: (text: string) => Promise<string[]>;
+  apple?: { ready: () => Promise<boolean>; write: typeof writeWithApple };
   ollama?: string;
   find?: (tool: string) => string | undefined;
   timeoutMs?: number;
@@ -83,7 +87,10 @@ const tasks: Record<string, string> = {
     "Rédige une note complète et bien structurée sur le sujet demandé. La première ligne est un titre de niveau 1 qui nomme précisément le sujet, par exemple « # Entretenir un vélo de ville » pour une note sur ce thème.",
 };
 const maxLocal = 30000,
-  maxOnline = 150000;
+  maxOnline = 150000,
+  // Its 4,096 tokens hold the request and the answer. An answer as long as the
+  // text leaves half of them; notes to read may take more.
+  maxApple = { rewrite: 6000, read: 10500, extracts: 8000 };
 
 export function prompt(req: AIRequest, found: Extract[] = []) {
   const tag = "note-" + randomUUID().slice(0, 8);
@@ -107,6 +114,50 @@ export function prompt(req: AIRequest, found: Extract[] = []) {
   }
   return parts.join("\n\n");
 }
+// The model of macOS is small. It copies markers and titles into its answer and
+// loses long instructions, so it gets short ones and a bare text.
+const appleSystem =
+  "Tu aides à écrire des notes en français. Réponds dans la langue du texte. Donne seulement le résultat, sans introduction ni commentaire. N’invente aucune information. Recopie à l’identique les noms, les dates, les nombres, les liens et les #étiquettes.";
+const appleTasks: Record<string, string> = {
+  review:
+    "Corrige les fautes d’orthographe, de grammaire et de ponctuation de ce texte. Ne change rien d’autre : garde les mots, l’ordre et la mise en forme.",
+  enrich:
+    "Développe un peu les idées de ce texte, sans dépasser le double de sa longueur. Garde ce qui est déjà écrit.",
+  summary:
+    "Résume ce texte en une phrase, puis en trois à cinq points courts. Reprends les faits exactement comme ils sont écrits.",
+  label:
+    "Sur la première ligne, écris un titre de deux à six mots pour ce texte. Sur la deuxième ligne, écris 1 à 4 mots-clés tirés du texte, chacun précédé de #.",
+  dictation:
+    "Mets en forme cette dictée : ajoute la ponctuation et retire les hésitations comme « euh ». Garde les mots et leur ordre.",
+  write:
+    "Rédige une note courte et concrète, 250 mots au plus, sur le sujet demandé. La première ligne est le titre, précédé de « # ».",
+  notebook:
+    "Réponds à la question en une à trois phrases, seulement avec les notes ci-dessous. Après chaque information, écris le numéro de la note entre crochets, par exemple [2]. Si la réponse n’est dans aucune note, écris exactement : Je ne trouve pas la réponse dans tes notes.",
+};
+// Puts a loose answer in the two lines the panel expects.
+export function labelled(answer: string) {
+  const lines = answer.split("\n").map((l) => l.trim()).filter(Boolean);
+  const title = (lines.find((l) => !/^(?:étiquettes|mots-clés)|^#[^\s#]/i.test(l)) || "")
+    .replace(/^[#*\s]*(?:titre\s*:)?[*\s]*/i, "")
+    .replace(/[*\s.]+$/, "");
+  const tags = [...new Set(answer.match(/(?<![\p{L}\p{N}#])#[\p{L}\p{N}][\p{L}\p{N}_-]*/gu) || [])];
+  return "Titre : " + title + "\nÉtiquettes : " + tags.slice(0, 4).join(" ");
+}
+export function applePrompt(req: AIRequest, found: Extract[] = []) {
+  const task = appleTasks[req.action];
+  if (req.action === "write") return task + "\n\nSujet : " + req.instruction;
+  if (req.action === "notebook")
+    return [
+      task,
+      ...found.map((n, i) => "Note [" + (i + 1) + "] " + n.title + "\n" + n.text),
+      "Question : " + req.instruction,
+    ].join("\n\n");
+  return (
+    (task || "Applique cette demande au texte : " + req.instruction) +
+    "\n\nTexte :\n\n" +
+    req.text
+  );
+}
 // Claude Code and Copilot expand @path mentions into files, even without tools.
 // A note, possibly imported from the web, must never read a file of this Mac.
 export const shield = (text: string) => text.replaceAll("@", "＠");
@@ -120,6 +171,27 @@ export function unannounced(answer: string, source: string) {
   return intro && !source.trim().toLowerCase().startsWith(intro[1].toLowerCase())
     ? answer.slice(intro[0].length).trim()
     : answer;
+}
+// Tidies up a quick capture. When in doubt, what was said is returned as is.
+export async function tidyCapture(
+  text: string,
+  apple = { ready: hasAppleModel, write: writeWithApple } as {
+    ready: () => Promise<boolean>;
+    write: typeof writeWithApple;
+  },
+) {
+  if (text.length > maxApple.rewrite || !(await apple.ready())) return text;
+  const reply = await apple.write(
+    {
+      system: appleSystem,
+      prompt: appleTasks.dictation + "\n\nTexte :\n\n" + text,
+      warmth: 0.1,
+    },
+    AbortSignal.timeout(20000),
+    () => {},
+  );
+  const tidy = unannounced(clean(reply.text), text);
+  return !reply.cut && faithful(text, tidy) ? tidy : text;
 }
 export function clean(text: string) {
   const answer = text.replace(/^\s*<think>[^]*?<\/think>/, "").trim();
@@ -377,6 +449,7 @@ export function assistant({
   find = findTool,
   settings = () => defaults,
   names = namesIn,
+  apple = { ready: hasAppleModel, write: writeWithApple },
   timeoutMs = 300000,
 }: Options) {
   let active: AbortController | undefined;
@@ -444,6 +517,15 @@ export function assistant({
         }),
         // Ollama is optional and may be closed.
         (): undefined => undefined,
+      ),
+      apple.ready().then(
+        (ready) =>
+          ready && {
+            id: "apple",
+            label: "Apple",
+            host: "",
+            models: [{ id: "apple:", label: "Apple Intelligence", local: true }],
+          },
       ),
     ]);
     const online = settings().online;
@@ -592,6 +674,8 @@ export function assistant({
           throw Error("Ollama ne répond pas. Ouvre-le puis réessaie.");
         })
       ).find((m) => "ollama:" + m.name === req.engine);
+    else if (req.engine === "apple:" && (await apple.ready()))
+      model = { name: "Apple Intelligence", apple: true };
     if (!file && !model) throw Error("Ce modèle n’est plus disponible.");
     signal.throwIfAborted();
     const local = !!model && onThisMac(model),
@@ -604,7 +688,12 @@ export function assistant({
     // Checked here too: the panel alone must not guard private notes.
     if (!local && isPrivate(req.source))
       throw Error(
-        "Cette note reste sur ce Mac. Choisis un modèle Ollama local.",
+        "Cette note reste sur ce Mac. Choisis Apple Intelligence ou un modèle Ollama local.",
+      );
+    // It misses them, and "none found" would be read as a real answer.
+    if (model?.apple && req.action === "check")
+      throw Error(
+        "Apple Intelligence n’est pas assez fiable pour chercher les contradictions. Choisis un autre modèle.",
       );
     let found: Extract[] = [],
       skipped = 0;
@@ -619,14 +708,20 @@ export function assistant({
       found = extracts(
         check ? req.title + "\n" + req.text : req.instruction,
         allowed,
-        check ? 9000 : model ? budgets.small : budgets[rules.budget],
+        model?.apple
+          ? maxApple.extracts
+          : check
+            ? 9000
+            : model
+              ? budgets.small
+              : budgets[rules.budget],
       );
       if (!found.length)
         throw Error(
           skipped
             ? "Toutes tes " +
               (check ? "autres " : "") +
-              "notes ont un cadenas. Choisis un modèle Ollama local."
+              "notes ont un cadenas. Choisis Apple Intelligence ou un modèle Ollama local."
             : check
               ? "Il n’y a pas d’autre note à comparer."
               : "Ton carnet est vide.",
@@ -668,11 +763,18 @@ export function assistant({
         text: safe.mask(n.text),
       }));
     }
-    let content = prompt(sent, shown);
+    let content = model?.apple ? applePrompt(sent, shown) : prompt(sent, shown);
     if (/⟦/.test(content))
       content +=
         "\n\nLes repères comme ⟦Personne 1⟧ remplacent des données masquées. Recopie-les à l’identique, crochets compris.";
-    if (content.length > (model ? maxLocal : maxOnline))
+    const most = model?.apple
+      ? ["review", "enrich", "ask", "dictation"].includes(req.action)
+        ? maxApple.rewrite
+        : maxApple.read
+      : model
+        ? maxLocal
+        : maxOnline;
+    if (content.length > most)
       throw Error(
         "Texte trop long pour ce modèle. Sélectionne un passage plus court.",
       );
@@ -709,13 +811,44 @@ export function assistant({
         if (req.action !== "check") progress({ run: req.run, text });
       };
       const live = safe?.stream(emit);
-      const { text, cut, model: used } = await (model
+      // Stops a small model that repeats itself. A rewritten text has no limit
+      // here: filling the whole context is reported as a cut answer.
+      const most = { label: 80, notebook: 300, summary: 500, write: 900 }[
+        req.action as string
+      ];
+      const { text, cut, model: used } = await (model?.apple
+        ? apple
+            .write(
+              {
+                system: appleSystem,
+                prompt: content,
+                warmth: ["write", "enrich"].includes(req.action) ? 0.6 : 0.1,
+                most,
+              },
+              controller.signal,
+              emit,
+            )
+            .then((reply): Reply => ({
+              text: reply.text,
+              // macOS does not say when it stops at the limit.
+              cut:
+                reply.cut ||
+                (!!most &&
+                  reply.text.length > most * 2 &&
+                  !/[.!?…:»)]$/.test(reply.text.trim())),
+              model: "Apple Intelligence",
+            }))
+        : model
         ? withOllama(model, content, controller.signal, live?.push || emit)
         : withTool(tool, file, name, content, controller.signal, live?.push || emit));
       live?.end();
       const tidy = clean(text);
       const raw =
-        req.action === "dictation" ? unannounced(tidy, req.text) : tidy;
+        req.action === "dictation"
+          ? unannounced(tidy, req.text)
+          : model?.apple && req.action === "label"
+            ? labelled(tidy)
+            : tidy;
       const plain = safe ? safe.unmask(raw) : raw;
       let answer = plain;
       if (req.action === "check")

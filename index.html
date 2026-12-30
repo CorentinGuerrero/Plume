@@ -654,6 +654,53 @@
           </fieldset>
         </section>
         <section>
+          <h3>Capture rapide</h3>
+          <label class="pref"
+            ><input type="checkbox" data-pref="capture" /><span
+              >Noter depuis n’importe quelle app<small
+                >Un raccourci ouvre une petite barre. Plume reste alors dans la
+                barre des menus quand tu fermes sa fenêtre. Le micro ne s’ouvre
+                que lorsque tu dictes.</small
+              ></span
+            ></label
+          >
+          <fieldset data-needs="capture">
+            <label class="pref line"
+              >Raccourci<select data-pref="captureKey">
+                <option value="Control+Alt+Space">⌃ ⌥ Espace</option>
+                <option value="Alt+Space">⌥ Espace</option>
+                <option value="Control+Alt+N">⌃ ⌥ N</option>
+                <option value="Command+Shift+Space">⌘ ⇧ Espace</option>
+              </select></label
+            >
+            <p id="prefKeyTaken" role="status" hidden>
+              Une autre app utilise déjà ce raccourci. Choisis-en un autre.
+            </p>
+            <label class="pref line"
+              >Ranger dans<select data-pref="captureTo">
+                <option value="day">La note du jour</option>
+                <option value="note">Une nouvelle note</option>
+              </select></label
+            >
+            <label class="pref"
+              ><input type="checkbox" data-pref="captureClean" /><span
+                >Nettoyer ce qui est dicté<small
+                  >Ponctuation et hésitations, avec Apple Intelligence, sur ce
+                  Mac. En cas de doute, Plume garde tes mots.</small
+                ></span
+              ></label
+            >
+            <label class="pref"
+              ><input type="checkbox" id="prefLogin" /><span
+                >Ouvrir Plume au démarrage du Mac<small
+                  >Sans fenêtre, pour que le raccourci soit toujours
+                  prêt.</small
+                ></span
+              ></label
+            >
+          </fieldset>
+        </section>
+        <section>
           <h3>Claude Code et Codex</h3>
           <label class="pref"
             ><input type="checkbox" data-pref="mcp" /><span

@@ -52,7 +52,9 @@ async function fakeOllama(t, chat) {
   });
   return "http://127.0.0.1:" + server.address().port;
 }
-const base = { isPrivate: () => false, progress() {}, find: () => undefined };
+const base = { isPrivate: () => false, progress() {}, find: () => undefined,
+  apple: { ready: async () => false },
+};
 
 test("IA · outils puis modèles, locaux et en ligne distingués", async (t) => {
   const ollama = await fakeOllama(t, () => {});
@@ -353,4 +355,73 @@ test("IA · question au carnet, cadenas écartés en ligne et sources numéroté
     locked.aiRun({ ...question, engine: "claude:" }),
     /ont un cadenas/,
   );
+});
+
+test("IA · Apple Intelligence : local, limité et jamais trompeur", async () => {
+  const asked = [];
+  let reply = { text: "Bonjour.", cut: false };
+  const ai = assistant({
+    ...base,
+    isPrivate: () => true,
+    settings: () => ({ ...require("../build/settings").defaults, online: false }),
+    notes: () => [{ id: "a.md", body: "# Code\n\nLe code est 7731", private: true }],
+    ollama: "http://127.0.0.1:9",
+    apple: {
+      ready: async () => true,
+      write: async (arg) => (asked.push(arg), reply),
+    },
+  });
+  assert.deepEqual(await ai.aiEngines(), [
+    { id: "apple", label: "Apple", host: "", models: [{ id: "apple:", label: "Apple Intelligence", local: true }] },
+  ]);
+  const req = { ...request, engine: "apple:" };
+  // Works on a locked note with online models turned off.
+  const done = await ai.aiRun(req);
+  assert.deepEqual([done.text, done.cut, done.model], ["Bonjour.", false, "Apple Intelligence"]);
+  assert.match(asked[0].prompt, /Texte :\n\nbonjour$/);
+  assert(!/<note-/.test(asked[0].prompt));
+  assert.equal(asked[0].most, undefined);
+  const answer = await ai.aiRun({ ...req, action: "notebook", text: "", instruction: "Quel code ?" });
+  assert.equal(answer.private, true);
+  assert.match(asked[1].prompt, /7731/);
+  await assert.rejects(ai.aiRun({ ...req, action: "check" }), /pas assez fiable/);
+  await assert.rejects(ai.aiRun({ ...req, text: "mot ".repeat(1600) }), /trop long/);
+  assert.equal(asked.length, 2);
+  // An answer stopped at its limit is reported.
+  reply = { text: "mot ".repeat(400) + "et", cut: false };
+  assert.equal((await ai.aiRun({ ...req, action: "summary" })).cut, true);
+  reply = { text: "**Vélo de ville**\n\n#Vélo #ville #vélo-pliant", cut: false };
+  assert.equal(
+    (await ai.aiRun({ ...req, action: "label" })).text,
+    "Titre : Vélo de ville\nÉtiquettes : #Vélo #ville #vélo-pliant",
+  );
+  const off = assistant({ ...base, ollama: "http://127.0.0.1:9" });
+  assert.deepEqual(await off.aiEngines(), []);
+  await assert.rejects(off.aiRun(req), /plus disponible/);
+});
+test("IA · dialogue avec l’outil d’Apple Intelligence", async (t) => {
+  const { hasAppleModel, writeWithApple } = require("../build/helper");
+  const script = (body) => fakeTool(t, "outil", body).find("outil");
+  const line = (x) => "console.log(" + JSON.stringify(JSON.stringify(x)) + ");";
+  const go = (tool, signal = new AbortController().signal) => {
+    let live = "";
+    return writeWithApple({ system: "s", prompt: "p", warmth: 0.1 }, signal, (x) => (live += x), tool).then((r) => ({ ...r, live }));
+  };
+  const mac = process.platform === "darwin";
+  assert.equal(await hasAppleModel(script(line({ state: "ready" }))), mac);
+  for (const state of ["off", "loading", "device", "macos"])
+    assert.equal(await hasAppleModel(script(line({ state }))), false);
+  assert.equal(await hasAppleModel(script("process.exit(1)")), false);
+  assert.equal(await hasAppleModel("/absent"), false);
+  assert.deepEqual(
+    await go(script(line({ text: "Bon" }) + line({ text: "jour" }) + line({ done: "stop", all: "Bonjour" }))),
+    { text: "Bonjour", cut: false, live: "Bonjour" },
+  );
+  assert.equal((await go(script(line({ done: "length", all: "Bon" })))).cut, true);
+  await assert.rejects(go(script(line({ error: "long" }))), /trop long/);
+  await assert.rejects(go(script(line({ text: "Bon" }) + line({ error: "refused" }))), /refusé/);
+  await assert.rejects(go(script("")), /interrompue/);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 200);
+  await assert.rejects(go(script("setTimeout(() => {}, 20000)"), stop.signal), /abort/i);
 });

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Capture rapide</title>
+    <link rel="stylesheet" href="capture.css" />
+  </head>
+  <body>
+    <div id="bar">
+      <div class="entry">
+        <button type="button" id="mic" title="Dicter" aria-label="Dicter"></button>
+        <textarea id="text" rows="1" aria-label="Note rapide" spellcheck="true"></textarea>
+      </div>
+      <meter id="level" min="0" max="1" aria-label="Niveau du micro" hidden></meter>
+      <div class="foot">
+        <select id="to" aria-label="Où ranger">
+          <option value="day">Note du jour</option>
+          <option value="note">Nouvelle note</option>
+        </select>
+        <button type="button" id="lock" aria-label="Garder sur ce Mac"></button>
+        <span id="hint" role="status"></span>
+        <button type="button" id="save">Enregistrer <kbd>↵</kbd></button>
+      </div>
+    </div>
+    <script src="build/icons.js"></script>
+    <script src="build/dictation-ui.js"></script>
+    <script src="build/capture-ui.js"></script>
+  </body>
+</html>

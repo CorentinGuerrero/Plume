@@ -1,0 +1,131 @@
+:root {
+  font: 14px -apple-system, BlinkMacSystemFont, sans-serif;
+  color-scheme: light dark;
+  --accent: light-dark(#bb4247, #ff8583);
+  --pink: light-dark(#f9e9e6, #482f35);
+  --ink: light-dark(#302f34, #eeeceb);
+  --muted: light-dark(#77747a, #b0abb4);
+  --paper: light-dark(#fffefd, #232329);
+  --line: light-dark(#eae7e4, #3c3c45);
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+  user-select: none;
+}
+#bar {
+  padding: 16px 16px 11px;
+  -webkit-app-region: drag;
+}
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  -webkit-app-region: no-drag;
+}
+.entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+textarea {
+  flex: 1;
+  min-height: 32px;
+  padding: 3px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  font-size: 18px;
+  line-height: 1.42;
+}
+textarea::placeholder {
+  color: var(--muted);
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+}
+button:hover {
+  background: #8882;
+}
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+}
+button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 17px;
+  height: 17px;
+}
+#mic svg {
+  width: 20px;
+  height: 20px;
+}
+button[aria-pressed="true"] {
+  background: var(--pink);
+  color: var(--accent);
+}
+#level {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 6px 0 0;
+}
+#level::-webkit-meter-bar {
+  height: 4px;
+  border: 0;
+  background: var(--line);
+}
+#level::-webkit-meter-optimum-value {
+  background: var(--accent);
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+select {
+  padding: 5px 4px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--paper);
+}
+#hint {
+  flex: 1;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  line-height: 1.35;
+}
+#save {
+  color: var(--accent);
+  font-weight: 600;
+}
+kbd {
+  font: inherit;
+  opacity: 0.7;
+}

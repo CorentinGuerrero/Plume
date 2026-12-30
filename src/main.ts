@@ -1,5 +1,7 @@
 import { pdfExport } from "./pdf";
-import { assistant, findTool } from "./ai";
+import { assistant, findTool, tidyCapture } from "./ai";
+import { editorOffer, setupCapture } from "./capture";
+import { captures } from "./journal";
 import { hasHelper, transcribe } from "./helper";
 import { connectTool } from "./connect";
 import { related } from "./search";
@@ -12,7 +14,13 @@ import { GitHub } from "./github";
 import * as sources from "./sources";
 import { Vault, github } from "./vault";
 app.setName("Plume");
-function makeActions(win: BrowserWindow, gh: GitHub, v: Vault) {
+function makeActions(
+  win: BrowserWindow,
+  gh: GitHub,
+  v: Vault,
+  capture: ReturnType<typeof setupCapture>,
+  editor: ReturnType<typeof editorOffer>,
+) {
   let syncing = false;
   const picker = localPicker((options) => dialog.showOpenDialog(win, options));
   const notes = () =>
@@ -22,13 +30,22 @@ function makeActions(win: BrowserWindow, gh: GitHub, v: Vault) {
     // What this Mac can do, for the settings page.
     helper: hasHelper(),
     tools: ["claude", "codex"].filter((tool) => findTool(tool)),
+    captureTaken: capture.taken(),
+    login: app.getLoginItemSettings().openAtLogin,
   });
   const actions = {
     settings,
     saveSettings: (patch: Partial<Settings>) => {
       saveSettings(v.root, patch);
+      capture.apply();
       return settings();
     },
+    // macOS keeps this choice itself, among the login items.
+    openAtLogin: (on: boolean) => {
+      app.setLoginItemSettings({ openAtLogin: on === true });
+      return settings();
+    },
+    captureAnswer: (arg: { token: string; step: string }) => editor.answer(arg),
     transcribe: (wav: Uint8Array) => transcribe(wav),
     related: (id: string) =>
       readSettings(v.root).links ? related(id, notes()) : [],
@@ -153,8 +170,13 @@ else
     const gh = new GitHub();
     app.on("will-quit", () => gh.cancel());
     const v = new Vault(app.getPath("userData"));
+    // Started with the session: only the feather in the menu bar.
+    const quiet =
+      readSettings(v.root).capture &&
+      !!app.getLoginItemSettings().wasOpenedAtLogin;
     const win = new BrowserWindow({
       icon,
+      show: !quiet,
       width: 1280,
       height: 820,
       minWidth: 880,
@@ -167,25 +189,59 @@ else
         nodeIntegration: false,
       },
     });
-    app.on("second-instance", () => {
-      win.restore();
+    const openMain = () => {
+      if (win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
       win.focus();
-    });
+    };
+    app.on("second-instance", openMain);
+    app.on("activate", openMain);
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
-    let closing = false;
+    let closing = false,
+      quitting = false;
+    app.on("before-quit", () => (quitting = true));
     // The locks were lost with the damaged profile: close the outside access.
     if (v.damaged) saveSettings(v.root, { mcp: false });
-    // Only the microphone, and only for this window.
+    // Only the microphone, and only for these two windows.
     const allow = (permission: string, details: { mediaTypes?: string[] }) =>
       permission === "media" &&
       !!details.mediaTypes?.length &&
       details.mediaTypes.every((type) => type === "audio");
     win.webContents.session?.setPermissionRequestHandler(
       (contents, permission, answer, details) =>
-        answer(contents === win.webContents && allow(permission, details as { mediaTypes?: string[] })),
+        answer((contents === win.webContents || capture.owns(contents)) && allow(permission, details as { mediaTypes?: string[] })),
     );
-    const actions = makeActions(win, gh, v);
+    const editor = editorOffer((offer) => {
+      if (win.isDestroyed() || win.webContents.isCrashed()) return false;
+      win.webContents.send("capture-offer", offer);
+      return true;
+    });
+    const inbox = captures({
+      vault: v,
+      clean: async (text) =>
+        readSettings(v.root).captureClean ? tidyCapture(text) : text,
+      offer: editor.offer,
+      done: (result) => {
+        if (!win.isDestroyed()) win.webContents.send("captured", result);
+      },
+    });
+    const capture = setupCapture(require("electron"), {
+      settings: () => readSettings(v.root),
+      dictation: () => readSettings(v.root).dictation && hasHelper(),
+      save: (c) => void inbox.add(c),
+      remember: (captureTo) => saveSettings(v.root, { captureTo }),
+      transcribe,
+      openMain,
+    });
+    // What an earlier session had no time to file.
+    win.webContents.once("did-finish-load", () => {
+      inbox.run();
+      capture.warm();
+    });
+    win.on("focus", () => inbox.run());
+    const actions = makeActions(win, gh, v, capture, editor);
     app.on("will-quit", () => actions.aiStop());
     for (const [name, fn] of Object.entries(actions))
       ipcMain.handle(name, (e, arg) => {
@@ -194,17 +250,24 @@ else
         return Reflect.apply(fn, undefined, [arg]);
       });
     win.on("close", (e) => {
-      if (!closing && !win.webContents.isCrashed()) {
-        e.preventDefault();
+      if (closing || win.webContents.isCrashed()) return;
+      e.preventDefault();
+      if (quitting || process.platform !== "darwin" || !readSettings(v.root).capture)
         win.webContents.send("flush");
-      }
+      // The shortcut needs Plume running: only the window goes away.
+      else if (win.isFullScreen()) {
+        win.once("leave-full-screen", () => win.hide());
+        win.setFullScreen(false);
+      } else win.hide();
     });
     ipcMain.on("ready-close", () => {
       closing = true;
+      // It would otherwise keep Plume running.
+      capture.close();
       win.close();
     });
     win.loadFile(path.join(__dirname, "..", "index.html"));
-    setupUpdates(require("electron"), win);
+    setupUpdates(require("electron"), win, openMain);
     if (v.damaged)
       dialog.showMessageBox(win, {
         type: "warning",

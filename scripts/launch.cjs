@@ -124,7 +124,11 @@ function build() {
         : []),
       "style.css",
       "index.html",
+      "capture.html",
+      "capture.css",
       "assets/plume.png",
+      "assets/barTemplate.png",
+      "assets/barTemplate@2x.png",
       ...Object.keys(require("../package.json").dependencies).map(
         (name) => "node_modules/" + name,
       ),

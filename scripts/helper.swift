@@ -2,8 +2,12 @@
 // device: nothing here reaches the network with the user's content.
 //   mac-helper names              reads text on stdin, prints the names of people
 //   mac-helper transcribe <wav>   prints the words of a French recording
+//   mac-helper model              tells whether Apple Intelligence can write here
+//   mac-helper write              reads {"system","prompt","warmth","most"} on stdin, prints one
+//                                 JSON object per line while the text is written
 import AVFoundation
 import Foundation
+import FoundationModels
 import NaturalLanguage
 import Speech
 
@@ -74,6 +78,57 @@ func transcribe(_ path: String) async throws {
   answer(["text": try await words.value.trimmingCharacters(in: .whitespacesAndNewlines)])
 }
 
+// The model built into macOS. SystemLanguageModel runs on this Mac only: the
+// variant that uses Apple servers is another class, which is never used here.
+func modelState() -> String {
+  guard #available(macOS 26, *) else { return "macos" }
+  switch SystemLanguageModel.default.availability {
+  case .available:
+    return SystemLanguageModel.default.supportsLocale(Locale(identifier: "fr_FR"))
+      ? "ready" : "language"
+  case .unavailable(.appleIntelligenceNotEnabled): return "off"
+  case .unavailable(.modelNotReady): return "loading"
+  default: return "device"
+  }
+}
+func line(_ value: [String: String]) {
+  answer(value)
+  FileHandle.standardOutput.write(Data("\n".utf8))
+}
+@available(macOS 26, *)
+func write() async {
+  struct Request: Decodable { let system: String, prompt: String, warmth: Double, most: Int? }
+  guard let request = try? JSONDecoder().decode(
+    Request.self, from: FileHandle.standardInput.readDataToEndOfFile())
+  else { fail("Demande illisible.") }
+  // The notes are the user's own text: rewriting them is not publishing them.
+  let model = SystemLanguageModel(guardrails: .permissiveContentTransformations)
+  let session = LanguageModelSession(model: model, instructions: request.system)
+  var text = ""
+  do {
+    let options = GenerationOptions(
+      temperature: request.warmth, maximumResponseTokens: request.most)
+    for try await part in session.streamResponse(to: request.prompt, options: options) {
+      let next = part.content
+      if next.hasPrefix(text) { line(["text": String(next.dropFirst(text.count))]) }
+      text = next
+    }
+    line(["done": "stop", "all": text])
+  } catch {
+    // The names of these errors change with the version of macOS.
+    let reason = String(describing: error).lowercased()
+    if reason.contains("contextwindow") || reason.contains("contextsize") {
+      line(text.isEmpty ? ["error": "long"] : ["done": "length", "all": text])
+    } else if reason.contains("guardrail") || reason.contains("refus") {
+      line(["error": "refused"])
+    } else if reason.contains("language") && reason.contains("unsupported") {
+      line(["error": "language"])
+    } else {
+      line(["error": error.localizedDescription])
+    }
+  }
+}
+
 let arguments = CommandLine.arguments
 switch arguments.dropFirst().first {
 case "names":
@@ -81,6 +136,11 @@ case "names":
 case "transcribe" where arguments.count == 3:
   guard #available(macOS 26, *) else { fail("La dictée demande macOS 26 ou une version plus récente.") }
   do { try await transcribe(arguments[2]) } catch { fail(error.localizedDescription) }
+case "model":
+  answer(["state": modelState()])
+case "write":
+  guard #available(macOS 26, *) else { fail("Apple Intelligence demande macOS 26.") }
+  await write()
 default:
   fail("Commande inconnue.")
 }

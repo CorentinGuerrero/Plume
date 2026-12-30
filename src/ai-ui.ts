@@ -145,9 +145,9 @@ function setupAI({
             " tokens"
           : "");
     el("aiWhere").textContent = !providers.length
-      ? "Aucun outil trouvé. Installe Claude Code, Codex ou Copilot CLI, ou ouvre Ollama."
+      ? "Aucun outil trouvé. Installe Claude Code, Codex ou Copilot CLI, ouvre Ollama, ou active Apple Intelligence dans les Réglages Système."
       : !current
-        ? "Cette note reste sur ce Mac. Installe un modèle Ollama local pour utiliser l’IA ici."
+        ? "Cette note reste sur ce Mac. Active Apple Intelligence ou installe un modèle Ollama local pour utiliser l’IA ici."
         : current.local
           ? "Le texte reste sur ce Mac."
           : "Le texte sera envoyé en ligne à " +
@@ -158,10 +158,16 @@ function setupAI({
             " Une question au carnet envoie des extraits de plusieurs notes, jamais celles à cadenas.";
     panel.querySelector<HTMLElement>('[data-ai="check"]').hidden =
       prefs()?.contradictions === false;
+    // The engine refuses it too: this model misses contradictions.
+    const weak = current?.id === "apple:";
+    panel.querySelector<HTMLElement>('[data-ai="check"]').title = weak
+      ? "Apple Intelligence n’est pas assez fiable pour ça. Choisis un autre modèle."
+      : "";
     for (const b of panel.querySelectorAll<HTMLButtonElement>("[data-ai]"))
       b.disabled =
         busy ||
         !current ||
+        (weak && b.dataset.ai === "check") ||
         (freeActions.includes(b.dataset.ai)
           ? !ask.value.trim()
           : !text.trim() || !note || (b.dataset.ai === "ask" && !ask.value.trim()));

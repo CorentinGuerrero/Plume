@@ -25,6 +25,41 @@ function wavOf(chunks: Float32Array[], rate: number) {
     }
   return bytes;
 }
+// Records until the returned function is called. It gives the sound back.
+async function recordVoice(
+  heard: (seconds: number, loud: number) => void,
+  full: () => void,
+) {
+  const longest = 30 * 60;
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: false },
+  });
+  const audio = new AudioContext({ sampleRate: 16000 }),
+    source = audio.createMediaStreamSource(stream),
+    tap = audio.createScriptProcessor(4096, 1, 1),
+    chunks: Float32Array[] = [];
+  let samples = 0;
+  tap.onaudioprocess = (e) => {
+    const data = e.inputBuffer.getChannelData(0).slice();
+    chunks.push(data);
+    samples += data.length;
+    const seconds = Math.floor(samples / audio.sampleRate);
+    const loud = Math.sqrt(data.reduce((s, x) => s + x * x, 0) / data.length);
+    heard(seconds, Math.min(1, loud * 6));
+    if (seconds >= longest) full();
+  };
+  source.connect(tap);
+  tap.connect(audio.destination);
+  return () => {
+    tap.onaudioprocess = null;
+    source.disconnect();
+    tap.disconnect();
+    for (const track of stream.getTracks()) track.stop();
+    const { sampleRate } = audio;
+    audio.close();
+    return wavOf(chunks, sampleRate);
+  };
+}
 function setupDictation({
   api,
   context,
@@ -41,7 +76,6 @@ function setupDictation({
   const dialog = el("dictation"),
     text = el("dictText"),
     engine = el("dictEngine");
-  const longest = 30 * 60;
   let stop: (() => Uint8Array) | null = null,
     turn = 0,
     raw = "",
@@ -64,38 +98,6 @@ function setupDictation({
     el("dictRaw").hidden = busy || !raw || raw === text.value;
     text.readOnly = busy;
   }
-  async function record() {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: false },
-    });
-    const audio = new AudioContext({ sampleRate: 16000 }),
-      source = audio.createMediaStreamSource(stream),
-      tap = audio.createScriptProcessor(4096, 1, 1),
-      chunks: Float32Array[] = [];
-    let samples = 0;
-    tap.onaudioprocess = (e) => {
-      const data = e.inputBuffer.getChannelData(0).slice();
-      chunks.push(data);
-      samples += data.length;
-      const seconds = Math.floor(samples / audio.sampleRate);
-      el("dictTime").textContent =
-        Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-      const loud = Math.sqrt(data.reduce((s, x) => s + x * x, 0) / data.length);
-      el("dictLevel").value = Math.min(1, loud * 6);
-      if (seconds >= longest) finish();
-    };
-    source.connect(tap);
-    tap.connect(audio.destination);
-    return () => {
-      tap.onaudioprocess = null;
-      source.disconnect();
-      tap.disconnect();
-      for (const track of stream.getTracks()) track.stop();
-      const { sampleRate } = audio;
-      audio.close();
-      return wavOf(chunks, sampleRate);
-    };
-  }
   async function open(): Promise<void> {
     if (dialog.open) return;
     const token = ++turn;
@@ -109,7 +111,11 @@ function setupDictation({
     draw("wait");
     dialog.showModal();
     try {
-      const ready = await record();
+      const ready = await recordVoice((seconds, loud) => {
+        el("dictTime").textContent =
+          Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        el("dictLevel").value = loud;
+      }, finish);
       if (token !== turn) {
         ready();
         return;
