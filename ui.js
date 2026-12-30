@@ -1,0 +1,1178 @@
+const parentOf = (id) => id.slice(0, Math.max(0, id.lastIndexOf("/")));
+const leaf = (id) => id.split("/").pop();
+const joinPath = (dir, name) => (dir ? dir + "/" + name : name);
+const inside = (id, path) => id === path || id.startsWith(path + "/");
+const favorite = (n) => data.favorites?.includes(leaf(n.id));
+const tagsOf = (body) => [
+  ...new Set(
+    Array.from(
+      body
+        .replace(/^```[^]*?^```.*$|^~~~[^]*?^~~~.*$|`[^`\n]*`/gm, "")
+        .matchAll(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{M}\p{N}_/-]*)/gu),
+      (m) => m[1].toLowerCase(),
+    ),
+  ),
+];
+const views = {
+  notes: "Toutes les notes",
+  star: "Favoris",
+  inbox: "Sans dossier",
+};
+let scope = "notes",
+  pathFilter = "",
+  alpha = localStorage.sort === "alpha",
+  drag;
+const closed = new Set(JSON.parse(localStorage.collapsed || "[]"));
+const node = (tag, txt = "", cls = "") => {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = txt;
+  return el;
+};
+function button(title, symbol, click) {
+  const b = node("button");
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.onclick = click;
+  if (symbol) b.append(icon(symbol));
+  return b;
+}
+function visible() {
+  const q = $("#query").value.toLowerCase().trim();
+  const list = data.notes.filter(
+    (n) => n.body.toLowerCase().includes(q) && matches(n, scope, pathFilter),
+  );
+  return list.sort((a, b) =>
+    alpha ? titleOf(a).localeCompare(titleOf(b), "fr") : b.date - a.date,
+  );
+}
+function matches(n, key, value) {
+  switch (key) {
+    case "folder":
+      return inside(n.id, value);
+    case "star":
+      return favorite(n);
+    case "inbox":
+      return !parentOf(n.id);
+    case "hash":
+      return tagsOf(n.body).includes(value);
+    default:
+      return true;
+  }
+}
+function filter(key, value = "") {
+  job(async () => {
+    await flush();
+    scope = key;
+    pathFilter = value;
+    $("#query").value = "";
+    const list = visible();
+    select(list.find((n) => n.id === current?.id) || list[0]);
+    $("nav").scrollTop = 0;
+  });
+}
+function draggable(el, item) {
+  el.draggable = true;
+  el.ondragstart = (e) => {
+    drag = item;
+    e.dataTransfer.setData("application/x-plume", item.source);
+    e.dataTransfer.effectAllowed = "move";
+  };
+  el.ondragend = () => {
+    drag = null;
+    document
+      .querySelectorAll(".drop")
+      .forEach((x) => x.classList.remove("drop"));
+  };
+}
+function target(el, dir) {
+  el.ondragover = (e) => {
+    if (
+      !drag ||
+      parentOf(drag.source) === dir ||
+      (drag.folder && inside(dir, drag.source))
+    )
+      return;
+    e.preventDefault();
+    el.classList.add("drop");
+  };
+  el.ondragleave = (e) => {
+    if (!el.contains(e.relatedTarget)) el.classList.remove("drop");
+  };
+  el.ondrop = (e) => {
+    e.preventDefault();
+    el.classList.remove("drop");
+    if (!drag || parentOf(drag.source) === dir) return;
+    const { source, folder } = drag;
+    drag = null;
+    organize(
+      folder ? "rename" : "move",
+      source,
+      folder ? joinPath(dir, leaf(source)) : dir,
+    );
+  };
+}
+function localRoot(id) {
+  if (!id) return "";
+  const key = id.normalize("NFC").toLowerCase();
+  return (
+    (data.localOnly || [])
+      .filter((rule) => inside(key, rule.normalize("NFC").toLowerCase()))
+      .sort((a, b) => a.length - b.length)[0] || ""
+  );
+}
+function privacyLabel(id) {
+  const inherited = localRoot(parentOf(id));
+  if (inherited) return "Sur ce Mac · hérité de " + inherited;
+  return localRoot(id)
+    ? "Réactiver la synchronisation GitHub"
+    : "Garder sur ce Mac, sans synchronisation GitHub";
+}
+function togglePrivacy(id, folder = false) {
+  if (!id || localRoot(parentOf(id))) return;
+  if (busy) {
+    warn(
+      "Synchronisation déjà en cours. Attends la fin du transfert avant de modifier ce réglage.",
+    );
+    return;
+  }
+  const pause = !localRoot(id);
+  const subject = folder
+    ? "Le dossier « " + id + " » et ses sous-dossiers"
+    : "Cette note";
+  const prompt = pause
+    ? subject +
+      (folder ? " ne seront plus synchronisés" : " ne sera plus synchronisée") +
+      " sur ce Mac. Les versions déjà sur GitHub y resteront."
+    : "Réactiver la synchronisation GitHub ? Les modifications locales pourront être envoyées au dépôt.";
+  if (confirm(prompt)) organize("privacy", id, "", pause);
+}
+function sidebar() {
+  const folders = data.folders || [],
+    tags = new Map();
+  for (const n of data.notes)
+    for (const t of tagsOf(n.body)) tags.set(t, (tags.get(t) || 0) + 1);
+  for (const id of ["views", "folders", "tags"]) $("#" + id).replaceChildren();
+  function row(key, value, label, count) {
+    const b = button(label, key, () => filter(key, value));
+    b.append(
+      node("span", label),
+      node(
+        "small",
+        String(
+          count ?? data.notes.filter((n) => matches(n, key, value)).length,
+        ),
+      ),
+    );
+    b.className = "item";
+    if (scope === key && pathFilter === value) b.classList.add("active");
+    return b;
+  }
+  for (const [key, label] of Object.entries(views)) {
+    const b = row(key, "", label);
+    if (key !== "star") target(b, "");
+    $("#views").append(b);
+  }
+  function tree(dir, container) {
+    for (const f of folders.filter((x) => parentOf(x) === dir)) {
+      const line = node("div", "", "folderLine"),
+        b = row("folder", f, leaf(f));
+      const toggle = button(
+        closed.has(f) ? "Déplier" : "Replier",
+        closed.has(f) ? "right" : "down",
+        () => {
+          if (!closed.delete(f)) closed.add(f);
+          localStorage.collapsed = JSON.stringify([...closed]);
+          sidebar();
+        },
+      );
+      if (!folders.some((x) => parentOf(x) === f)) toggle.className = "empty";
+      const privacy = button(
+        privacyLabel(f),
+        localRoot(f) ? "lock" : "unlock",
+        () => togglePrivacy(f, true),
+      );
+      privacy.disabled = !!localRoot(parentOf(f));
+      if (localRoot(f)) {
+        b.firstChild.replaceWith(icon("lock"));
+        b.title = f + " · Sur ce Mac";
+      }
+      line.append(
+        toggle,
+        b,
+        privacy,
+        button("Créer un sous-dossier", "plus", () => startFolder(f)),
+        button("Renommer", "pen", () => manage("rename", f)),
+        button("Supprimer le dossier vide", "trash", () => manage("delete", f)),
+      );
+      draggable(b, { source: f, folder: true });
+      target(line, f);
+      container.append(line);
+      if (!closed.has(f)) {
+        const children = node("div", "", "children");
+        container.append(children);
+        tree(f, children);
+      }
+    }
+  }
+  tree("", $("#folders"));
+  if (!folders.length) {
+    const first = button("Créer un dossier", "folder", () => startFolder());
+    first.append("Nouveau dossier");
+    first.className = "item";
+    $("#folders").append(first);
+  }
+  for (const t of [...tags.keys()].sort())
+    $("#tags").append(row("hash", t, t, tags.get(t)));
+  if (!tags.size) $("#tags").append(node("p", "Écris #idée dans une note."));
+}
+function organize(action, source, target = "", localOnly = false) {
+  return job(async () => {
+    await flush();
+    if (!api.organize)
+      throw Error(
+        "Ferme complètement Plume avec ⌘ Q puis relance-la pour charger la nouvelle version.",
+      );
+    if (busy && action !== "create")
+      throw Error("Réessaie à la fin de la synchronisation.");
+    const n = data.notes.find((x) => x.id === source);
+    let id = current?.id;
+    if (action === "move" && parentOf(source) === target) return;
+    if (action === "favorite" && current?.id !== source) return;
+    data = await api.organize({
+      action,
+      source,
+      target,
+      rev: n?.rev,
+      localOnly,
+    });
+    warn();
+    if (action === "rename") {
+      if (id && inside(id, source)) id = target + id.slice(source.length);
+      if (scope === "folder" && inside(pathFilter, source))
+        pathFilter = target + pathFilter.slice(source.length);
+    }
+    if (action === "move" && id === source) id = joinPath(target, leaf(source));
+    if (
+      action === "create" ||
+      (action === "move" && current?.id === source) ||
+      (action === "delete" && pathFilter === source)
+    ) {
+      pathFilter = action === "delete" ? parentOf(source) : target;
+      scope = pathFilter ? "folder" : "inbox";
+      $("#query").value = "";
+    }
+    for (let d = pathFilter; d; d = parentOf(d)) closed.delete(d);
+    const list = visible(),
+      next = list.find((n) => n.id === id) || list[0];
+    if (next && next.id === current?.id && next.rev === current.rev) refresh();
+    else select(next);
+    schedule();
+  });
+}
+function manage(action, source) {
+  const modal = $("#manage"),
+    name = $("#name"),
+    dest = $("#destination");
+  $("#heading").textContent = {
+    rename: "Renommer le dossier",
+    delete: "Supprimer ce dossier vide ?",
+    move: "Déplacer la note",
+  }[action];
+  $("#context").textContent =
+    action === "move" ? titleOf(current) : source || "Notes";
+  name.hidden = action !== "rename";
+  name.required = !name.hidden;
+  name.oninput = () => name.setCustomValidity("");
+  name.setCustomValidity("");
+  name.value = action === "rename" ? leaf(source) : "";
+  dest.hidden = action !== "move";
+  dest.replaceChildren(
+    ...["", ...(data.folders || [])].map(
+      (d) => new Option(d || "Sans dossier", d),
+    ),
+  );
+  dest.value = parentOf(source);
+  $("#apply").textContent = {
+    rename: "Renommer",
+    delete: "Supprimer",
+    move: "Déplacer",
+  }[action];
+  $("#manager").onsubmit = (e) => {
+    e.preventDefault();
+    const value = name.value.trim().normalize("NFC");
+    if (!name.hidden && (!value || value.includes("/"))) {
+      name.setCustomValidity("Indique un nom sans barre oblique.");
+      name.reportValidity();
+      return;
+    }
+    modal.close();
+    organize(
+      action,
+      source,
+      action === "move"
+        ? dest.value
+        : joinPath(action === "rename" ? parentOf(source) : source, value),
+    );
+  };
+  modal.showModal();
+  if (!name.hidden) name.select();
+}
+
+const $ = (s) => document.querySelector(s),
+  api = window.plume,
+  editor = CodeMirror($("#body"), {
+    mode: {
+      name: "markdown",
+      highlightFormatting: true,
+      taskLists: true,
+      strikethrough: true,
+    },
+    theme: "plume",
+    lineWrapping: true,
+    spellcheck: true,
+    dragDrop: false,
+    screenReaderLabel: "Note Markdown",
+    placeholder: "Écris ici… Ajoute un #mot-clé pour organiser tes idées.",
+    styleActiveLine: { nonEmpty: true },
+    indentUnit: 2,
+    tabSize: 2,
+    extraKeys: {
+      Tab: indentText,
+      "Shift-Tab": "indentLess",
+      Enter: "newlineAndIndentContinueMarkdownList",
+    },
+  });
+const tables = attachTables(editor, changed, (href) =>
+  api.openSource(href).catch((e) => warn(e.message)),
+);
+let data = { notes: [] },
+  current,
+  dirty = false,
+  busy = false,
+  timer,
+  auto,
+  queue = Promise.resolve();
+function warn(message = "") {
+  $("#alert").hidden = !message;
+  $("#alert").textContent = message;
+}
+function setLocked(value) {
+  titleInput.readOnly = value;
+  editor.setOption("readOnly", value);
+}
+function job(fn) {
+  queue = queue
+    .then(async () => {
+      const lock = fn !== flush;
+      if (lock) setLocked(true);
+      try {
+        await fn();
+      } finally {
+        if (lock) setLocked(false);
+      }
+    })
+    .catch((e) => {
+      warn(e.message);
+      $("#saved").textContent = dirty ? "Échec de sauvegarde" : "";
+    });
+  return queue;
+}
+const titleInput = $("#title");
+const titleOf = (n) =>
+  n.body
+    .trim()
+    .split("\n")[0]
+    .replace(/^#+\s*/, "")
+    .trim() || "Sans titre";
+const dateLabel = (date) =>
+  new Date(date).toLocaleDateString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year:
+      new Date(date).getFullYear() === new Date().getFullYear()
+        ? undefined
+        : "numeric",
+  });
+let sourceSuffix = "";
+let heading = false,
+  eol = "\n",
+  separator = "";
+const content = () =>
+  (
+    (heading || titleInput.value
+      ? "# " + titleInput.value + (separator || (tables.value() ? "\n\n" : ""))
+      : "") +
+    tables.value() +
+    sourceSuffix
+  ).replaceAll("\n", eol);
+function refresh() {
+  const nav = $("nav"),
+    notes = visible();
+  nav.replaceChildren();
+  sidebar();
+  $("#scope").textContent =
+    views[scope] || (scope === "hash" ? "#" + pathFilter : leaf(pathFilter));
+  $("#count").textContent = notes.length;
+  $("#sort").title = alpha ? "Trier par date" : "Trier par titre";
+  $("#sort").classList.toggle("on", alpha);
+  for (const n of notes) {
+    const b = button(titleOf(n), null, () =>
+      job(async () => {
+        await flush();
+        select(data.notes.find((x) => x.id === n.id));
+      }),
+    );
+    const title = node("strong", titleOf(n));
+    if (favorite(n)) title.prepend(icon("star"));
+    if (localRoot(n.id)) {
+      title.prepend(icon("lock"));
+      b.title += " · Sur ce Mac";
+    }
+    const desc = n.body
+      .trim()
+      .split("\n")
+      .slice(1)
+      .join(" ")
+      .replace(/[*_`>]/g, "")
+      .trim();
+    const meta = node("small", dateLabel(n.date));
+    if (parentOf(n.id))
+      meta.append(icon("folder"), node("span", leaf(parentOf(n.id))));
+    b.append(title, node("span", desc || "Aucun texte"), meta);
+    b.classList.toggle("active", n.id === current?.id);
+    draggable(b, { source: n.id });
+    nav.append(b);
+  }
+  if (!notes.length)
+    nav.append(
+      node(
+        "p",
+        $("#query").value
+          ? "Aucun résultat"
+          : scope === "star"
+            ? "Clique sur l’étoile d’une note pour la retrouver ici."
+            : "Aucune note ici.",
+      ),
+    );
+  $("#actions").hidden = !current;
+  if (current) {
+    const privacy = $("#privacy"),
+      paused = !!localRoot(current.id);
+    privacy.replaceChildren(icon(paused ? "lock" : "unlock"));
+    privacy.title = privacyLabel(current.id);
+    privacy.setAttribute("aria-label", privacy.title);
+    privacy.setAttribute("aria-pressed", String(paused));
+    privacy.disabled = !!localRoot(parentOf(current.id));
+    if (paused && !dirty)
+      $("#saved").textContent = "Sur ce Mac · GitHub désactivé";
+    else if (!dirty && $("#saved").textContent.includes("GitHub désactivé"))
+      $("#saved").textContent = "Enregistré en local";
+  }
+  $("#crumb").textContent =
+    current && parentOf(current.id)
+      ? parentOf(current.id).replaceAll("/", "  ›  ")
+      : "Notes";
+  $("#star").classList.toggle("on", !!current && !!favorite(current));
+  $("#star").title =
+    current && favorite(current)
+      ? "Retirer des favoris"
+      : "Ajouter aux favoris";
+  $("#stamp").textContent = current
+    ? new Date(current.date).toLocaleString("fr-FR", {
+        dateStyle: "long",
+        timeStyle: "short",
+      })
+    : "";
+  $("#chips").replaceChildren(
+    ...tagsOf(current?.body || "").map((t) => {
+      const b = button("Afficher #" + t, null, () => filter("hash", t));
+      b.textContent = "#" + t;
+      return b;
+    }),
+  );
+  $("#intro").textContent = data.notes.length
+    ? "Crée une note ou change de sélection."
+    : "Commence une note ou retrouve ton carnet GitHub.";
+  $("#repo").textContent = data.url
+    ? (data.url.split(/github.com[:/]/)[1] || data.url).replace(/\.git$/, "")
+    : "Connecter GitHub";
+  $("#status").textContent = busy
+    ? "Synchronisation…"
+    : !data.url
+      ? "Stockage local"
+      : data.pending
+        ? "En attente d’envoi"
+        : "Synchronisé · " +
+          new Date(data.last).toLocaleTimeString("fr-FR", {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+  $("#recover").hidden = !!data.url;
+}
+function indentText(cm) {
+  if (
+    cm.somethingSelected() ||
+    /^\s*(?:[-*+]|\d+[.)])\s/.test(cm.getLine(cm.getCursor().line))
+  )
+    cm.indentSelection("add");
+  else cm.replaceSelection("  ", "end", "+input");
+}
+const imagePath =
+  /^\/Notes\/\.plume-images\/([a-f0-9]{64}\.(?:png|jpg|gif|webp))$/;
+function renderMarkdown(container, markdown) {
+  const renderer = new marked.Renderer();
+  renderer.image = ({ href, text }) => {
+    const name = imagePath.exec(href)?.[1];
+    const span = node("span", text || "Image");
+    if (name) span.dataset.photo = name;
+    return span.outerHTML;
+  };
+  container.innerHTML = DOMPurify.sanitize(
+    marked.parse(markdown, { renderer }),
+    {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: [
+        "img",
+        "style",
+        "form",
+        "video",
+        "audio",
+        "button",
+        "picture",
+        "source",
+      ],
+      FORBID_ATTR: ["href", "src", "srcset", "style", "id", "name"],
+    },
+  );
+  for (const td of container.querySelectorAll("td")) {
+    const task = td.textContent.trim().match(/^(?:[-*+]\s+)?\[([ xX])\]$/);
+    if (task) {
+      const box = node("input");
+      box.type = "checkbox";
+      box.disabled = true;
+      box.checked = task[1] !== " ";
+      td.replaceChildren(box);
+    }
+  }
+  return Promise.all(
+    [...container.querySelectorAll("span[data-photo]")].map(async (slot) => {
+      const img = node("img");
+      img.alt = slot.textContent;
+      try {
+        img.src = await api.imageURL(slot.dataset.photo);
+        slot.replaceWith(img);
+        if (img.decode) await img.decode();
+      } catch {
+        const fallback = node("span", "Image indisponible · " + img.alt);
+        if (slot.parentNode) slot.replaceWith(fallback);
+        else img.replaceWith(fallback);
+        throw Error("Image indisponible : " + img.alt);
+      }
+    }),
+  );
+}
+const pictures = new Map();
+let pictureTimer;
+function updatePictures() {
+  clearTimeout(pictureTimer);
+  const keep = new Set();
+  editor.operation(() => {
+    editor.eachLine((line) => {
+      if (!line.text.includes("/Notes/.plume-images/")) return;
+      const refs = [
+        ...line.text.matchAll(
+          /!\[([^\]]*)\]\(\/Notes\/\.plume-images\/([a-f0-9]{64}\.(?:png|jpg|gif|webp))\)/g,
+        ),
+      ];
+      if (!refs.length) return;
+      const number = editor.getLineNumber(line);
+      if (
+        editor
+          .getTokenAt({ line: number, ch: refs[0].index + 1 })
+          .type?.includes("comment")
+      )
+        return;
+      keep.add(line);
+      if (pictures.get(line)?.text === line.text) return;
+      pictures.get(line)?.widget.clear();
+      const box = node("div", "", "photos");
+      const widget = editor.addLineWidget(line, box);
+      pictures.set(line, { widget, text: line.text });
+      for (const [, alt, name] of refs) {
+        const img = node("img");
+        img.alt = alt || "Image";
+        img.onload = () => {
+          if (pictures.get(line)?.widget === widget) widget.changed();
+        };
+        box.append(img);
+        api.imageURL(name).then(
+          (url) => {
+            img.src = url;
+          },
+          () => {
+            img.alt = "Image indisponible · " + img.alt;
+          },
+        );
+      }
+    });
+    for (const [line, { widget }] of pictures)
+      if (!keep.has(line)) {
+        widget.clear();
+        pictures.delete(line);
+      }
+  });
+}
+function insertImages(files, position) {
+  const selected = Array.from(files).filter((f) => f.type.startsWith("image/"));
+  if (!selected.length || !current) return;
+  const note = current.id;
+  job(async () => {
+    if (current?.id !== note) throw Error("La note active a changé.");
+    const lines = [];
+    for (const file of selected) {
+      if (file.size > 12 * 1024 * 1024)
+        throw Error("Choisis une image de 12 Mo maximum.");
+      const name = await api.addImage(new Uint8Array(await file.arrayBuffer()));
+      const label =
+        file.name
+          .replace(/\.[^.]+$/, "")
+          .replace(/[^\p{L}\p{M}\p{N} _-]/gu, " ")
+          .trim() || "Image";
+      lines.push("![" + label + "](/Notes/.plume-images/" + name + ")");
+    }
+    const from = position || editor.getCursor("from"),
+      to = position || editor.getCursor("to");
+    const value = (from.ch ? "\n\n" : "") + lines.join("\n\n") + "\n\n";
+    const start = editor.indexFromPos(from);
+    editor.replaceRange(value, from, to);
+    editor.setCursor(editor.posFromIndex(start + value.length));
+    editor.focus();
+    await flush();
+  });
+}
+$("#image").onclick = () => $("#imageFile").click();
+$("#imageFile").onchange = (e) => {
+  insertImages(e.target.files);
+  e.target.value = "";
+};
+$("#body").addEventListener(
+  "paste",
+  (e) => {
+    const files = Array.from(e.clipboardData.files);
+    if (files.some((f) => f.type.startsWith("image/"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      insertImages(files);
+    }
+  },
+  true,
+);
+$("#body").ondragover = (e) => {
+  if (e.dataTransfer.types.includes("Files")) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  }
+};
+$("#body").ondrop = (e) => {
+  e.preventDefault();
+  insertImages(
+    e.dataTransfer.files,
+    editor.coordsChar({ left: e.clientX, top: e.clientY }, "window"),
+  );
+};
+$("#pdf").onclick = () =>
+  job(async () => {
+    if (!current) return;
+    await flush();
+    const page = $("#printNote");
+    $("#pdf").disabled = true;
+    try {
+      await renderMarkdown(page, content());
+      if (await api.pdf(titleInput.value || titleOf(current)))
+        $("#saved").textContent = "PDF exporté";
+    } finally {
+      page.replaceChildren();
+      $("#pdf").disabled = false;
+    }
+  });
+
+function mode(preview) {
+  if (preview) tables.finish();
+  $("#addTable").hidden = preview;
+  $("#tableSource").disabled = preview;
+  $("#image").hidden = preview;
+  $("#body").hidden = preview;
+  if (!preview) editor.refresh();
+  $("article").hidden = !preview;
+  $("#write").hidden = !preview;
+  $("#preview").hidden = preview;
+  $("#tag").hidden = preview;
+  $("#preview").classList.toggle("active", preview);
+  document.querySelectorAll("[data-md]").forEach((b) => (b.disabled = preview));
+  if (preview) {
+    renderMarkdown($("article"), editor.getValue()).catch((e) =>
+      warn(e.message),
+    );
+    $("article").scrollTop = 0;
+  }
+}
+function stats() {
+  const n = (titleInput.value + " " + tables.value())
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  $("#words").textContent = n + (n === 1 ? " mot" : " mots");
+}
+function select(n) {
+  current = n;
+  $("#editor").hidden = !n;
+  $("#welcome").hidden = !!n;
+  const raw = n?.body || "";
+  eol = raw.includes("\r\n") ? "\r\n" : "\n";
+  const normalized = raw.replaceAll("\r\n", "\n");
+  const info = sourceInfo(normalized);
+  sourceSuffix = info?.suffix || "";
+  const text = normalized.slice(0, normalized.length - sourceSuffix.length);
+  $("#noteSource").hidden = !info;
+  $("#noteSource span").textContent = info
+    ? new URL(info.url).hostname + " · " + info.date
+    : "";
+  $("#noteSource span").title = info?.url || "";
+  const h = text.match(/^# ([^\n]*)(\n*)/);
+  heading = !!h;
+  separator = h?.[2] || "";
+  titleInput.value = h?.[1] || "";
+  tables.reset();
+  editor.setValue(h ? text.slice(h[0].length) : text);
+  editor.clearHistory();
+  tables.draw();
+  updatePictures();
+  editor.scrollTo(0, 0);
+
+  $("#saved").textContent = n ? "Enregistré en local" : "";
+  localStorage.setItem("current", n?.id || "");
+  mode(false);
+  stats();
+  refresh();
+}
+function schedule() {
+  clearTimeout(auto);
+  if (data.url) auto = setTimeout(() => job(() => sync()), 8000);
+}
+async function flush() {
+  clearTimeout(timer);
+  while (dirty) {
+    const n = await api.save({ ...current, body: content() });
+    data.notes = [n, ...data.notes.filter((x) => x.id !== n.id)];
+    current = n;
+    if (!localRoot(n.id)) data.pending = true;
+    if (n.conflict) {
+      data = await api.list();
+      warn(
+        "Une autre version existe. Ton texte a été enregistré dans une copie.",
+      );
+    }
+    dirty = content() !== n.body;
+    localStorage.current = n.id;
+    if (!dirty) $("#saved").textContent = "Enregistré en local";
+    refresh();
+    schedule();
+  }
+}
+function changed() {
+  clearTimeout(pictureTimer);
+  pictureTimer = setTimeout(updatePictures, 120);
+  dirty = true;
+  stats();
+  $("#saved").textContent = "Enregistrement…";
+  clearTimeout(timer);
+  timer = setTimeout(() => job(flush), 350);
+}
+function theme(dark) {
+  document.body.classList.toggle("dark", !!dark);
+  $("#theme").replaceChildren(icon(dark ? "sun" : "moon"));
+  $("#theme").title = dark ? "Mode clair" : "Mode sombre";
+}
+theme(
+  localStorage.theme
+    ? localStorage.theme === "dark"
+    : window.matchMedia?.("(prefers-color-scheme: dark)").matches,
+);
+$("#theme").onclick = () => {
+  const dark = !document.body.classList.contains("dark");
+  theme(dark);
+  localStorage.theme = dark ? "dark" : "light";
+};
+function focusMode(enabled) {
+  document.body.classList.toggle("focus", enabled);
+  $("#focus").title = enabled
+    ? "Quitter le mode concentration (Échap)"
+    : "Mode concentration (⌘ ⇧ F)";
+  if (
+    enabled &&
+    !$("#body").hidden &&
+    !document.activeElement?.classList.contains("gridInput")
+  )
+    editor.focus();
+}
+$("#focus").onclick = () =>
+  focusMode(!document.body.classList.contains("focus"));
+$("#sort").onclick = () => {
+  alpha = !alpha;
+  localStorage.sort = alpha ? "alpha" : "date";
+  refresh();
+};
+const folderForm = $("#newFolder"),
+  folderName = $("#folderName");
+let folderParent = "";
+function startFolder(parent = "") {
+  folderParent = parent;
+  $("#folderParent").textContent = parent ? "Dans " + parent : "À la racine";
+  $("#folderLocal").checked = $("#folderLocal").disabled = !!localRoot(parent);
+  folderForm.hidden = false;
+  folderName.value = "";
+  $("#folderError").textContent = "";
+  folderName.focus();
+}
+function cancelFolder() {
+  folderForm.hidden = true;
+  $("#addFolder").focus();
+}
+$("#addFolder").onclick = $("#folderLabel").onclick = () => startFolder();
+$("#cancelFolder").onclick = cancelFolder;
+folderName.onkeydown = (e) => {
+  if (e.key === "Escape") {
+    e.preventDefault();
+    cancelFolder();
+  }
+};
+folderForm.onsubmit = async (e) => {
+  e.preventDefault();
+  const name = folderName.value.trim().normalize("NFC");
+  const error = $("#folderError");
+  if (!name || name.includes("/")) {
+    error.textContent = "Indique un nom sans /.";
+    return;
+  }
+  const submit = folderForm.querySelector("[type=submit]");
+  if (submit.disabled) return;
+  submit.disabled = true;
+  const target = joinPath(folderParent, name);
+  if (data.folders?.includes(target)) {
+    error.textContent = "Ce dossier existe déjà.";
+    folderName.select();
+    submit.disabled = false;
+    return;
+  }
+  error.textContent = "Création…";
+  try {
+    await organize(
+      "create",
+      folderParent,
+      target,
+      $("#folderLocal").checked && !$("#folderLocal").disabled,
+    );
+    if (data.folders?.includes(target) && !$("#alert").textContent) {
+      folderForm.hidden = true;
+      $("#folders .active")?.scrollIntoView?.({ block: "nearest" });
+    } else {
+      error.textContent = $("#alert").textContent || "Création impossible.";
+      folderName.select();
+    }
+  } finally {
+    submit.disabled = false;
+  }
+};
+$("#dismiss").onclick = () => $("#manage").close();
+$("#move").onclick = () => manage("move", current.id);
+$("#star").onclick = () => organize("favorite", current.id);
+$("#tag").onclick = () => {
+  mode(false);
+  editor.focus();
+  const end = editor.posFromIndex(editor.getValue().length);
+  editor.replaceRange((editor.getValue() ? "\n\n" : "") + "#", end);
+  editor.setCursor(editor.posFromIndex(editor.getValue().length));
+};
+titleInput.oninput = changed;
+titleInput.onkeydown = (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    mode(false);
+    editor.focus();
+    editor.setCursor(0, 0);
+  }
+};
+editor.on("mousedown", (cm, event) => {
+  if (
+    event.button !== 0 ||
+    cm.getOption("readOnly") ||
+    !event.target.closest(".cm-formatting-task")
+  )
+    return;
+  const pos = cm.coordsChar(
+    { left: event.clientX, top: event.clientY },
+    "window",
+  );
+  // The checkbox glyph replaces three Markdown characters. Its visual
+  // width need not coincide with a particular source column.
+  const task = cm
+    .getLineTokens(pos.line)
+    .find((t) => t.type?.includes("formatting-task"));
+  if (!task) return;
+  event.preventDefault();
+  cm.replaceRange(
+    task.string === "[ ]" ? "[x]" : "[ ]",
+    { line: pos.line, ch: task.start },
+    { line: pos.line, ch: task.end },
+  );
+});
+editor.on("change", (_, change) => {
+  if (current && change.origin !== "setValue") changed();
+});
+if (window.ResizeObserver)
+  new ResizeObserver(() => {
+    if (!$("#body").hidden) editor.refresh();
+  }).observe($("#body"));
+$("#query").oninput = refresh;
+$("#query").onkeydown = (e) => {
+  if (e.key === "Enter") $("nav button")?.click();
+};
+$("#privacy").onclick = () => togglePrivacy(current?.id);
+$("#create").onclick =
+  $("#start").onclick =
+  $("#createLocal").onclick =
+    (event) =>
+      job(async () => {
+        await flush();
+        const folder = scope === "folder" ? pathFilter : "";
+        const n = await api.save({
+          localOnly: event.target.closest("button").id === "createLocal",
+          body: "# " + (scope === "hash" ? "\n\n#" + pathFilter : ""),
+          folder,
+        });
+        if (scope === "star") scope = "notes";
+        data = await api.list();
+        $("#query").value = "";
+        select(n);
+        titleInput.focus();
+        $("nav").scrollTop = 0;
+        schedule();
+      });
+$("#del").onclick = () =>
+  job(async () => {
+    await flush();
+    if (
+      !current ||
+      !confirm(
+        localRoot(current.id)
+          ? "Déplacer cette note dans la corbeille locale ? La copie GitHub éventuelle restera intacte."
+          : "Déplacer cette note dans la corbeille locale et la supprimer du dépôt à la prochaine synchronisation ?",
+      )
+    )
+      return;
+    setLocked(true);
+    try {
+      await api.remove(current);
+      data = await api.list();
+      select(visible()[0]);
+      schedule();
+    } finally {
+      setLocked(false);
+    }
+  });
+$("#write").onclick = () => {
+  mode(false);
+  editor.focus();
+};
+$("#preview").onclick = () => mode(true);
+for (const btn of document.querySelectorAll("[data-md]"))
+  btn.onclick = () => {
+    if (editor.getOption("readOnly")) return;
+    const mark = btn.dataset.md,
+      from = editor.getCursor("from"),
+      to = editor.getCursor("to");
+    const line = mark.endsWith(" ");
+    const at = line ? { line: from.line, ch: 0 } : from;
+    const start = editor.indexFromPos(from),
+      end = editor.indexFromPos(to);
+    editor.operation(() => {
+      editor.replaceRange(
+        mark + editor.getRange(at, to) + (line ? "" : mark),
+        at,
+        to,
+      );
+      editor.setSelection(
+        editor.posFromIndex(start + mark.length),
+        editor.posFromIndex(end + mark.length),
+      );
+    });
+    editor.focus();
+  };
+$("#folder").onclick = () =>
+  job(async () => {
+    const err = await api.folder();
+    if (err) warn(err);
+  });
+const settings = githubSettings(
+  api,
+  () => data.url,
+  (target) => job(() => sync(target)),
+);
+$("#github").onclick = $("#recover").onclick = settings;
+async function sync(url) {
+  if (busy) return;
+  if (!url && !data.url) return settings();
+  await flush();
+  clearTimeout(auto);
+  busy = true;
+  $("#sync").disabled = true;
+  refresh();
+  warn();
+  api.sync(url).then(
+    (next) =>
+      job(async () => {
+        try {
+          if (!next) return;
+          data = await api.list();
+          if (scope === "folder" && !data.folders.includes(pathFilter)) {
+            scope = "notes";
+            pathFilter = "";
+          }
+          const n = data.notes.find((x) => x.id === current?.id);
+          if (!dirty && (!current || n?.rev !== current.rev))
+            select(n || visible()[0]);
+          if (next.conflicts)
+            warn(
+              "Modifications simultanées détectées. Les textes ont été conservés. Vérifie les notes en double.",
+            );
+          if (dirty) await flush();
+        } finally {
+          busy = false;
+          $("#sync").disabled = false;
+          refresh();
+          if (data.pending && data.url) schedule();
+        }
+      }),
+    (e) => {
+      busy = false;
+      $("#sync").disabled = false;
+      refresh();
+      warn(e.message);
+    },
+  );
+}
+$("#sync").onclick = () => job(() => sync());
+document.addEventListener("keydown", (e) => {
+  if ($("dialog[open]") || document.activeElement === folderName) return;
+  if (e.key === "Escape") focusMode(false);
+  if (!(e.metaKey || e.ctrlKey)) return;
+  const commands = {
+    p: () => {
+      if (current) $("#pdf").click();
+    },
+    n: () => $("#create").click(),
+    k: () => {
+      focusMode(false);
+      $("#query").focus();
+    },
+    f: () => $("#focus").click(),
+    s: () =>
+      job(async () => {
+        await flush();
+        if (data.url) await sync();
+      }),
+    b: () => $('[data-md="**"]').click(),
+    i: () =>
+      e.shiftKey ? $("#openImport").click() : $('[data-md="*"]').click(),
+  };
+  const key = e.key.toLowerCase();
+  if (key === "f" && !e.shiftKey) return;
+  if (["b", "i"].includes(key) && !e.shiftKey && !editor.hasFocus()) return;
+  if (commands[key]) {
+    e.preventDefault();
+    commands[key]();
+  }
+});
+$("#openSource").onclick = () => {
+  const info = sourceInfo(sourceSuffix);
+  if (info) api.openSource(info.url).catch((e) => warn(e.message));
+};
+setupImports({
+  api,
+  render: renderMarkdown,
+  context: () => ({
+    note: current,
+    folders: data.folders || [],
+    localRoot,
+    folder: scope === "folder" ? pathFilter : "",
+    connected: !!data.url,
+  }),
+  run: (fn) =>
+    job(async () => {
+      await flush();
+      await fn();
+    }),
+  commit: async (batch, update, missed) => {
+    let id;
+    if (update) {
+      const old = update.note;
+      if (current?.id !== old.id || current.rev !== old.rev)
+        throw Error("La note a changé, relance l’actualisation.");
+      if (update.copy) {
+        batch[0].folder = parentOf(old.id);
+        batch[0].localOnly = !!localRoot(old.id);
+      } else {
+        const saved = await api.save({ ...old, body: batch[0].body });
+        id = saved.id;
+        if (saved.conflict)
+          warn("Une modification simultanée a été conservée dans une copie.");
+      }
+    }
+    if (!id) id = await api.importNotes(batch);
+    data = await api.list();
+    scope = "notes";
+    pathFilter = "";
+    $("#query").value = "";
+    select(data.notes.find((n) => n.id === id));
+    schedule();
+    $("#saved").textContent = update
+      ? "Source actualisée"
+      : batch.length === 1
+        ? "Note importée"
+        : batch.length + " notes importées";
+    if (missed)
+      warn(
+        missed +
+          " image(s) non copiée(s). Les références d’origine sont conservées.",
+      );
+  },
+});
+api.onClose(() =>
+  job(async () => {
+    await flush();
+    if (busy) {
+      warn("Synchronisation en cours. Fermeture dès la fin du transfert.");
+      const check = setInterval(() => {
+        if (!busy) {
+          clearInterval(check);
+          job(async () => {
+            await flush();
+            api.close();
+          });
+        }
+      }, 200);
+    } else api.close();
+  }),
+);
+job(async () => {
+  data = await api.list();
+  select(
+    data.notes.find((n) => n.id === localStorage.getItem("current")) ||
+      data.notes[0],
+  );
+  if (data.url) await sync();
+});
+setInterval(() => {
+  if (data.url && !busy && !dirty && !$("dialog[open]")) job(() => sync());
+}, 120000);

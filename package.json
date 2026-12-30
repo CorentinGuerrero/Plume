@@ -1,0 +1,35 @@
+{
+  "name": "plume-notes",
+  "productName": "Plume",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "node scripts/launch.cjs",
+    "test": "node --test test/*.test.js",
+    "build:mac": "node scripts/launch.cjs --build",
+    "dist:mac": "npm run build:mac && node scripts/dmg.cjs"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "codemirror": "5.65.20",
+    "diff": "9.0.0",
+    "dompurify": "^3.5.2",
+    "ipaddr.js": "2.5.0",
+    "marked": "17.0.6"
+  },
+  "devDependencies": {
+    "electron": "42.11.18",
+    "jsdom": "30.1.1"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "description": "Carnet Markdown local pour macOS avec synchronisation GitHub sélective.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CorentinGuerrero/Plume.git"
+  },
+  "author": "Corentin Guerrero",
+  "license": "MIT"
+}

@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Plume</title>
+    <link rel="stylesheet" href="node_modules/codemirror/lib/codemirror.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <header>
+        <i data-icon="feather"></i>Plume<button
+          id="theme"
+          title="Changer de thème"
+          data-icon="moon"
+        ></button>
+      </header>
+      <div id="newNoteGroup">
+        <button class="primary" id="create">
+          <i data-icon="plus"></i>Nouvelle note<kbd>⌘ N</kbd>
+        </button>
+        <button
+          id="createLocal"
+          data-icon="lock"
+          title="Nouvelle note sans synchronisation GitHub"
+          aria-label="Nouvelle note locale"
+        ></button>
+      </div>
+      <button id="openImport">
+        <i data-icon="download"></i>Importer<kbd>⌘ ⇧ I</kbd>
+      </button>
+      <div class="scroll">
+        <div id="views"></div>
+        <div class="caption">
+          <button id="folderLabel" title="Nouveau dossier">Dossiers</button
+          ><button
+            id="addFolder"
+            title="Créer un dossier"
+            data-icon="plus"
+          ></button>
+        </div>
+        <form id="newFolder" hidden>
+          <label for="folderName" id="folderParent"></label>
+          <div>
+            <input
+              id="folderName"
+              placeholder="Nouveau dossier"
+              maxlength="70"
+              required
+              autocomplete="off"
+            />
+            <button
+              type="submit"
+              title="Créer le dossier"
+              aria-label="Créer le dossier"
+            >
+              Créer
+            </button>
+            <button type="button" id="cancelFolder" aria-label="Annuler">
+              ×
+            </button>
+          </div>
+          <label class="localChoice"
+            ><input type="checkbox" id="folderLocal" />Garder sur ce Mac</label
+          ><small id="folderError" role="alert"></small>
+        </form>
+        <div id="folders"></div>
+        <div class="caption">Étiquettes</div>
+        <div id="tags"></div>
+      </div>
+      <section>
+        <button id="github">
+          <i data-icon="git"></i
+          ><span
+            ><b id="repo">Connecter GitHub</b
+            ><small id="status">Stockage local</small></span
+          ></button
+        ><button id="sync" data-icon="sync" title="Synchroniser"></button>
+      </section>
+    </aside>
+    <div id="rail">
+      <div class="railHead">
+        <h2 id="scope">Toutes les notes</h2>
+        <span id="count"></span
+        ><button id="sort" data-icon="sort" title="Trier par titre"></button>
+      </div>
+      <label class="search"
+        ><i data-icon="search"></i
+        ><input
+          id="query"
+          placeholder="Rechercher…"
+          type="search"
+          aria-label="Rechercher"
+        /><kbd>⌘ K</kbd></label
+      >
+      <nav aria-label="Liste des notes"></nav>
+    </div>
+    <main>
+      <div class="bar">
+        <button
+          id="focus"
+          title="Mode concentration"
+          data-icon="panel"
+        ></button>
+        <button id="folder" title="Afficher dans le Finder">
+          <i data-icon="folder"></i><span id="crumb">Notes</span>
+        </button>
+        <div class="grow"></div>
+        <div id="actions" hidden>
+          <button id="privacy" title="Gérer la synchronisation"></button>
+          <button id="pdf" title="Exporter en PDF (⌘ P)" data-icon="download">
+            PDF
+          </button>
+          <button
+            id="star"
+            title="Ajouter aux favoris"
+            data-icon="star"
+          ></button
+          ><button id="move" title="Déplacer la note" data-icon="move"></button
+          ><button
+            id="del"
+            title="Supprimer la note"
+            data-icon="trash"
+          ></button>
+        </div>
+      </div>
+      <div role="alert" id="alert" hidden></div>
+      <div id="welcome" hidden>
+        <div class="quill"><i data-icon="feather"></i></div>
+        <h1>Une page à toi</h1>
+        <p id="intro">Commence une note ou retrouve ton carnet GitHub.</p>
+        <button class="primary" id="start">
+          <i data-icon="plus"></i>Nouvelle note</button
+        ><button id="recover">Connecter GitHub</button>
+      </div>
+      <div id="editor" hidden>
+        <div id="sheet">
+          <div id="stamp"></div>
+          <div id="noteSource" hidden>
+            <button id="openSource" title="Ouvrir la source dans le navigateur">
+              <span></span> ↗</button
+            ><button id="refreshSource" data-icon="sync">Actualiser</button>
+          </div>
+          <input
+            id="title"
+            placeholder="Sans titre"
+            aria-label="Titre de la note"
+          />
+          <div class="tools">
+            <button data-md="## " title="Sous-titre">H₂</button
+            ><button data-md="**" title="Gras"><b>G</b></button
+            ><button data-md="*" title="Italique"><em>I</em></button>
+            <span class="divider"></span
+            ><button data-md="- " title="Liste" data-icon="list"></button
+            ><button data-md="- [ ] " title="Tâche" data-icon="task"></button
+            ><button data-md="> " title="Citation" data-icon="quote"></button
+            ><button data-md="`" title="Code" data-icon="code"></button>
+            <button
+              id="tag"
+              title="Ajouter une étiquette"
+              data-icon="hash"
+            ></button>
+            <button
+              id="addTable"
+              title="Insérer un tableau"
+              aria-label="Insérer un tableau"
+              data-icon="table"
+            ></button>
+            <button
+              id="tableSource"
+              hidden
+              title="Modifier les tableaux en Markdown"
+            >
+              MD
+            </button>
+            <div class="grow"></div>
+            <input
+              hidden
+              id="imageFile"
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              multiple
+            />
+            <button
+              id="image"
+              data-icon="image"
+              title="Insérer une image"
+              aria-label="Insérer une image"
+            ></button>
+            <button id="preview" title="Aperçu Markdown">
+              <i data-icon="eye"></i>Aperçu</button
+            ><button id="write" hidden><i data-icon="pen"></i>Écrire</button>
+          </div>
+          <div id="body"></div>
+          <article hidden></article>
+        </div>
+        <div id="chips"></div>
+        <footer>
+          <span role="status" id="saved"></span>
+          <div class="grow"></div>
+          <span id="words"></span><span class="dot">·</span>Markdown
+        </footer>
+      </div>
+    </main>
+    <section id="printNote"></section>
+    <dialog id="gitDialog">
+      <form id="repository">
+        <h2>Mon carnet GitHub</h2>
+        <p id="details"></p>
+        <div id="gitStatus" role="status"></div>
+        <div id="device" hidden>
+          <p>
+            Entre ce code à usage unique sur GitHub puis autorise la connexion.
+          </p>
+          <strong id="deviceCode"></strong>
+          <button type="button" id="deviceBrowser">Ouvrir GitHub ↗</button>
+        </div>
+        <button type="button" class="primary" id="account" data-icon="git">
+          Se connecter à GitHub
+        </button>
+        <button type="button" id="login" hidden>
+          Se connecter dans le navigateur ↗
+        </button>
+        <div id="picker" hidden>
+          <div class="repoTabs">
+            <button type="button" id="existing">Choisir un dépôt</button>
+            <button type="button" id="newRepo">Créer un dépôt</button>
+          </div>
+          <div id="repoChoice">
+            <input
+              id="repoFilter"
+              type="search"
+              aria-label="Filtrer les dépôts"
+              placeholder="Rechercher un dépôt privé…"
+            />
+            <div id="repoList"></div>
+            <button type="button" id="moreRepos">Charger la suite</button>
+          </div>
+          <div id="repoCreation" hidden>
+            <label for="repoName">Nom du nouveau dépôt privé</label>
+            <input
+              id="repoName"
+              value="plume-notes"
+              maxlength="100"
+              autocomplete="off"
+            />
+            <p>Plume le créera dans ton compte personnel après confirmation.</p>
+          </div>
+        </div>
+        <div id="manualGit" hidden>
+          <input
+            id="url"
+            aria-label="URL du dépôt"
+            placeholder="git@github.com:compte/notes.git"
+          />
+          <p id="hint">HTTPS ou SSH · Plume utilise tes accès Git locaux.</p>
+        </div>
+        <button type="button" id="manualToggle">Utiliser une URL Git</button>
+        <div class="row">
+          <button type="button" id="cancel">Fermer</button
+          ><button class="primary" id="connect">Synchroniser</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="node_modules/marked/lib/marked.umd.js"></script>
+    <script src="node_modules/dompurify/dist/purify.min.js"></script>
+    <dialog id="manage">
+      <form id="manager">
+        <h2 id="heading"></h2>
+        <p id="context"></p>
+        <input
+          id="name"
+          aria-label="Nom du dossier"
+          maxlength="70"
+          placeholder="Nom du dossier"
+        /><select id="destination" aria-label="Dossier de destination"></select>
+        <div class="row">
+          <button id="dismiss" type="button">Annuler</button
+          ><button class="primary" id="apply">Créer</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="node_modules/codemirror/lib/codemirror.js"></script>
+    <script src="node_modules/codemirror/mode/xml/xml.js"></script>
+    <script src="node_modules/codemirror/mode/markdown/markdown.js"></script>
+    <script src="node_modules/codemirror/addon/edit/continuelist.js"></script>
+    <script src="node_modules/codemirror/addon/display/placeholder.js"></script>
+    <script src="node_modules/codemirror/addon/selection/active-line.js"></script>
+    <dialog id="importer" aria-labelledby="importHeading">
+      <h2 id="importHeading">Importer dans Plume</h2>
+      <p id="importNotice"></p>
+      <div id="importChoose">
+        <label for="importURL">Page web ou dépôt GitHub public</label>
+        <div class="inlineImport">
+          <input
+            type="url"
+            id="importURL"
+            placeholder="https://github.com/organisation/projet"
+            autocomplete="off"
+          /><button id="inspectURL" class="primary">Aperçu</button>
+        </div>
+        <div class="localImport">
+          <button type="button" id="chooseFiles">
+            <i data-icon="notes"></i>Fichiers <small>Markdown et texte</small>
+          </button>
+          <button type="button" id="chooseDirectory">
+            <i data-icon="folder"></i>Dossier
+            <small>Avec ses sous-dossiers</small>
+          </button>
+        </div>
+      </div>
+      <div id="importReview" hidden>
+        <select id="importList" aria-label="Fichier à prévisualiser"></select>
+        <label for="importTitle">Titre</label><input id="importTitle" />
+        <div id="importChoices">
+          <div class="inlineImport">
+            <label>Destination<select id="importDest"></select></label>
+            <label
+              >Étiquettes<input id="importTags" placeholder="#veille #à-lire"
+            /></label>
+          </div>
+          <div id="importSuggestions"></div>
+          <label class="localChoice"
+            ><input type="checkbox" id="importLocal" />Garder les notes sur ce
+            Mac, sans GitHub</label
+          >
+        </div>
+        <label id="importImageOption"
+          ><input type="checkbox" id="importImages" />Copier les images HTTPS
+          dans le carnet (30 maximum)</label
+        >
+        <article id="importPreview"></article>
+        <details id="sourceDiff" hidden></details>
+      </div>
+      <p role="status" id="importState"></p>
+      <div class="row">
+        <button id="importCancel">Annuler</button
+        ><button class="primary" id="doImport" hidden>Importer</button>
+      </div>
+    </dialog>
+    <script src="node_modules/@mozilla/readability/Readability.js"></script>
+    <script src="importer.js"></script>
+    <script src="icons.js"></script>
+    <script src="github-ui.js"></script>
+    <script src="tables.js"></script>
+    <script src="ui.js"></script>
+  </body>
+</html>

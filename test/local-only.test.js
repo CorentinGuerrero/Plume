@@ -1,0 +1,117 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs"),
+  path = require("node:path"),
+  os = require("node:os");
+const { execFileSync } = require("node:child_process");
+const { Vault } = require("../vault");
+function setup(t) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plume-local-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const url = path.join(tmp, "origin.git");
+  execFileSync("git", ["init", "--bare", "-b", "main", url]);
+  const git = (...args) =>
+    execFileSync("git", ["--git-dir=" + url, ...args], { encoding: "utf8" });
+  return {
+    a: new Vault(path.join(tmp, "a")),
+    b: new Vault(path.join(tmp, "b")),
+    url,
+    git,
+    tree: () =>
+      git("ls-tree", "-rz", "--name-only", "main").split("\0").filter(Boolean),
+  };
+}
+const privacy = (v, source, localOnly) =>
+  v.organize({ action: "privacy", source, localOnly });
+test("une note locale, ses images, ses favoris, ses imports et ses dossiers restent hors de Git", async (t) => {
+  const { a, url, tree } = setup(t);
+  const pub = a.save({ body: "visible" });
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  const pic = a.images.add(png);
+  const n = a.save({
+    body: "secret ![photo](/Notes/.plume-images/" + pic + ")",
+    localOnly: true,
+  });
+  a.organize({ action: "favorite", source: n.id });
+  a.organize({ action: "create", target: "Perso", localOnly: true });
+  a.organize({ action: "create", target: "Perso/Détails" });
+  const child = a.save({ body: "cachée", folder: "Perso/Détails" });
+  a.importNotes([
+    { body: "local", folder: "Perso/Import" },
+    { body: "privé", folder: "", localOnly: true },
+  ]);
+  assert.throws(() => privacy(a, child.id, false));
+  await a.sync(url);
+  assert.deepEqual(tree(), ["Notes/" + pub.id]);
+  const again = new Vault(a.root);
+  assert.equal(again.list().pending, false);
+  again.save({ ...child, body: "autre" });
+  again.organize({ action: "rename", source: "Perso", target: "Personnel" });
+  again.organize({
+    action: "move",
+    source: "Personnel/Détails/" + path.basename(child.id),
+    target: "",
+    rev: again.read("Personnel/Détails/" + path.basename(child.id)).rev,
+  });
+  await again.sync();
+  assert.deepEqual(tree(), ["Notes/" + pub.id]);
+  assert(again.paused(path.basename(child.id)));
+  privacy(again, n.id, false);
+  await again.sync();
+  assert(tree().includes("Notes/" + n.id));
+  assert(tree().includes("Notes/.plume-images/" + pic));
+  assert(tree().includes("Notes/.plume-star-" + n.id));
+  assert(!tree().includes("Notes/" + path.basename(child.id)));
+});
+test("pause bidirectionnelle sans suppression distante, reprise et conflit sans perte", async (t) => {
+  const { a, b, url, git } = setup(t);
+  const n = a.save({ body: "initial" });
+  await a.sync(url);
+  await b.sync(url);
+  privacy(a, n.id, true);
+  a.save({ ...n, body: "local seulement" });
+  a.save({ body: "autre note" });
+  await a.sync();
+  assert.equal(git("show", "main:Notes/" + n.id), "initial");
+  b.save({ ...n, body: "depuis un autre appareil" });
+  await b.sync();
+  await a.sync();
+  assert.equal(a.read(n.id).body, "local seulement");
+  assert.equal(a.list().pending, false);
+  privacy(a, n.id, false);
+  assert.equal((await a.sync()).conflicts, 1);
+  assert.deepEqual(
+    a
+      .list()
+      .notes.map((n) => n.body)
+      .sort(),
+    ["autre note", "depuis un autre appareil", "local seulement"],
+  );
+});
+test("renommer un parent synchronisé conserve les exclusions et la version distante", async (t) => {
+  const { a, url, tree } = setup(t);
+  a.organize({ action: "create", target: "Travail" });
+  const note = a.save({ folder: "Travail", body: "avant" });
+  await a.sync(url);
+  privacy(a, note.id, true);
+  a.save({ ...note, body: "après" });
+  a.organize({ action: "rename", source: "Travail", target: "Equipe" });
+  await a.sync();
+  assert(tree().includes("Notes/" + note.id));
+  assert(!tree().includes("Notes/Equipe/" + path.basename(note.id)));
+  assert(tree().includes("Notes/Equipe/.plume-folder"));
+});
+test("supprimer une note exclue ne supprime pas sa copie distante", async (t) => {
+  const { a, url, git } = setup(t);
+  const n = a.save({ body: "version GitHub" });
+  await a.sync(url);
+  privacy(a, n.id, true);
+  a.remove(n);
+  await a.sync();
+  assert.equal(git("show", "main:Notes/" + n.id), "version GitHub");
+  assert.equal(a.list().notes.length, 0);
+  assert.equal(a.list().pending, false);
+});
