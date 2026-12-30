@@ -646,9 +646,11 @@ export function assistant({
         rules,
         // A failure stops the request rather than sending the names.
         rules.people
-          ? await names(everything).catch(() => {
+          ? await names(everything).catch((e) => {
               throw Error(
-                "La recherche des noms à masquer a échoué. Rien n’a été envoyé.",
+                "La recherche des noms à masquer a échoué. Rien n’a été envoyé. " +
+                  e.message +
+                  " Réessaie plus tard, ou décoche « Noms de personnes » dans les réglages.",
               );
             })
           : [],

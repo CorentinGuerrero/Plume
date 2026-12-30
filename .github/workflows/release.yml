@@ -24,7 +24,10 @@ jobs:
       - run: npm run dist:mac
       - name: Vérifier que la dictée et la détection des noms sont incluses
         run: |
-          printf 'Bonjour Marie Dupont, à demain.' | dist/Plume.app/Contents/Resources/app/build/mac-helper names | grep -q Dupont
+          # Sans le modèle français de macOS, l’outil doit le dire et non se taire.
+          found=$(printf 'Bonjour Marie Dupont, à demain.' | dist/Plume.app/Contents/Resources/app/build/mac-helper names 2>&1 || true)
+          echo "$found"
+          [[ "$found" == *Dupont* || "$found" == *"modèle qui repère"* ]]
           codesign --verify --deep --strict dist/Plume.app
       - name: Vérifier la version du tag
         if: startsWith(github.ref, 'refs/tags/')

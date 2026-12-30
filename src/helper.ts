@@ -34,7 +34,7 @@ function call(tool: string, args: string[], input: string, timeout: number) {
 }
 export async function namesIn(text: string, tool = file): Promise<string[]> {
   if (!hasHelper(tool) || !text.trim()) return [];
-  const list = JSON.parse(await call(tool, ["names"], text, 20000));
+  const list = JSON.parse(await call(tool, ["names"], text, 90000));
   return Array.isArray(list) ? list.filter((n) => typeof n === "string") : [];
 }
 const maxAudio = 120 * 1024 * 1024;

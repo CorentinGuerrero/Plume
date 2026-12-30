@@ -113,6 +113,7 @@ Sélectionne un passage, ou rien pour traiter toute la note, puis choisis **Reli
 
 - Avant un envoi à un modèle en ligne, Plume repère sur ton Mac les e-mails, téléphones, IBAN, cartes, numéros de sécurité sociale, mots de passe, clés d’accès et noms de personnes, plus les mots de ta liste. Il les remplace par des repères comme `⟦Personne 1⟧`, puis remet les vraies valeurs dans la réponse.
 - Une fenêtre montre ce qui est masqué, le texte exact et une estimation des tokens. Décoche ce qui peut partir tel quel.
+- Si macOS ne peut pas repérer les noms, par exemple parce que son modèle de langue manque, Plume le dit et n’envoie rien.
 - La détection peut manquer un nom ou en voir un de trop. Elle ne remplace pas le cadenas pour une note vraiment confidentielle.
 - **Contradictions** compare la note ouverte à celles qui s’en rapprochent le plus. Plume ne montre que les passages dont les deux citations existent mot pour mot, mais une contradiction peut lui échapper.
 

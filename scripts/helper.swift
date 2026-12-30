@@ -14,8 +14,26 @@ func fail(_ message: String) -> Never {
 func answer(_ value: Any) {
   FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: value))
 }
+// Without the language model macOS finds no name and says nothing. Ask for it,
+// and report a failure rather than an empty list that looks like a clean text.
+func prepareNames(_ text: String) {
+  let known: [NLLanguage] = [.french, .english, .german, .italian, .spanish, .portuguese]
+  let guess = NLLanguageRecognizer.dominantLanguage(for: text) ?? .french
+  let language = known.contains(guess) ? guess : .french
+  func ready() -> Bool {
+    NLTagger.availableTagSchemes(for: .word, language: language).contains(.nameType)
+  }
+  if ready() { return }
+  let wait = DispatchSemaphore(value: 0)
+  NLTagger.requestAssets(for: language, tagScheme: .nameType) { _, _ in wait.signal() }
+  _ = wait.wait(timeout: .now() + 60)
+  if !ready() {
+    fail("macOS n’a pas encore le modèle qui repère les noms (\(language.rawValue)).")
+  }
+}
 func names() {
   let text = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+  prepareNames(text)
   var found = Set<String>()
   let tagger = NLTagger(tagSchemes: [.nameType])
   // Line by line: a title or a list must not blur the sentence next to it.

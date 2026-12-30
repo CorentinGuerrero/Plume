@@ -98,7 +98,7 @@ test("envoi · l’aperçu correspond à ce qui part, la réponse retrouve ses v
   fs.rmSync(dir + "/recu");
   await assert.rejects(ai.aiRun({ ...req, action: "dictation", text: "euh" }), /local/);
   const broken = assistant({ isPrivate: () => false, progress() {}, find: () => file, names: async () => { throw Error("panne"); } });
-  await assert.rejects(broken.aiRun({ ...req, action: "review", text: "x" }), /Rien n’a été envoyé/);
+  await assert.rejects(broken.aiRun({ ...req, action: "review", text: "x" }), /Rien n’a été envoyé\. panne/);
   settings.online = false;
   await assert.rejects(ai.aiRun(req), /coupés/);
   assert.deepEqual(await ai.aiEngines(), []);
