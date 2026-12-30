@@ -8,6 +8,10 @@
     />
     <title>Plume</title>
     <link rel="stylesheet" href="node_modules/codemirror/lib/codemirror.css" />
+    <link
+      rel="stylesheet"
+      href="node_modules/codemirror/addon/hint/show-hint.css"
+    />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -17,6 +21,12 @@
           id="theme"
           title="Changer de thème"
           data-icon="moon"
+        ></button
+        ><button
+          id="openSettings"
+          title="Réglages (⌘ ,)"
+          aria-label="Réglages"
+          data-icon="gear"
         ></button>
       </header>
       <div id="newNoteGroup">
@@ -110,11 +120,34 @@
           <i data-icon="folder"></i><span id="crumb">Notes</span>
         </button>
         <div class="grow"></div>
+        <button
+          type="button"
+          id="dictate"
+          title="Dicter une note (⌘ ⇧ D)"
+          aria-label="Dicter une note"
+          data-icon="mic"
+          hidden
+        ></button>
+        <button
+          type="button"
+          id="aiOpen"
+          title="Assistant IA (⌘ J)"
+          aria-pressed="false"
+          data-icon="spark"
+        >
+          IA
+        </button>
         <div id="actions" hidden>
           <button id="privacy" title="Gérer la synchronisation"></button>
           <button type="button" id="pdf" title="Exporter en PDF (⌘ P)" data-icon="download">
             <span id="pdfLabel" aria-live="polite">PDF</span>
           </button>
+          <button
+            id="openHistory"
+            title="Historique de la note"
+            aria-label="Historique de la note"
+            data-icon="clock"
+          ></button>
           <button
             id="star"
             title="Ajouter aux favoris"
@@ -123,7 +156,7 @@
           ><button id="move" title="Déplacer la note" data-icon="move"></button
           ><button
             id="del"
-            title="Supprimer la note"
+            title="Supprimer la note (⌘ ⌫)"
             data-icon="trash"
           ></button>
         </div>
@@ -165,10 +198,22 @@
               data-icon="hash"
             ></button>
             <button
+              id="addLink"
+              title="Lier une note ([[)"
+              aria-label="Lier une note"
+              data-icon="link"
+            ></button>
+            <button
               id="addTable"
               title="Insérer un tableau"
               aria-label="Insérer un tableau"
               data-icon="table"
+            ></button>
+            <button
+              id="addDiagram"
+              title="Insérer un schéma Mermaid"
+              aria-label="Insérer un schéma Mermaid"
+              data-icon="flow"
             ></button>
             <button
               id="tableSource"
@@ -199,6 +244,7 @@
           <article hidden></article>
         </div>
         <div id="chips"></div>
+        <div id="links" hidden></div>
         <footer>
           <span role="status" id="saved"></span>
           <div class="grow"></div>
@@ -206,6 +252,65 @@
         </footer>
       </div>
     </main>
+    <section id="ai" aria-label="Assistant IA" hidden>
+      <div class="aiHead">
+        <h2>Assistant IA</h2>
+        <button type="button" id="aiClose" aria-label="Fermer l’assistant">
+          ×
+        </button>
+      </div>
+      <div class="aiPick">
+        <label>Outil<select id="aiProvider"></select></label
+        ><label>Modèle<select id="aiEngine"></select></label>
+      </div>
+      <p id="aiWhere"></p>
+      <strong id="aiScope"></strong>
+      <div class="aiActions">
+        <button type="button" data-ai="review">Relire</button
+        ><button type="button" data-ai="enrich">Enrichir</button
+        ><button type="button" data-ai="summary">Résumer</button
+        ><button type="button" data-ai="label">Titre et #</button
+        ><button
+          type="button"
+          data-ai="check"
+          title="Comparer cette note aux autres"
+        >
+          Contradictions
+        </button>
+      </div>
+      <textarea
+        id="aiAsk"
+        rows="3"
+        aria-label="Demande ou sujet"
+        placeholder="Une demande sur ce texte, un sujet de note, ou une question à ton carnet…"
+      ></textarea>
+      <div class="aiActions">
+        <button type="button" data-ai="ask" title="Appliquer au texte (⌘ Entrée)">
+          Demander</button
+        ><button type="button" data-ai="write">Écrire une note</button
+        ><button
+          type="button"
+          data-ai="notebook"
+          title="Chercher la réponse dans toutes les notes"
+        >
+          Demander au carnet
+        </button>
+      </div>
+      <div class="aiStatus">
+        <span id="aiState" role="status"></span
+        ><button type="button" id="aiStop" hidden>Arrêter</button>
+      </div>
+      <div id="aiResult" hidden>
+        <strong id="aiName"></strong>
+        <details id="aiDiff" hidden></details>
+        <div id="aiOutput"></div>
+        <div id="aiApply" hidden>
+          <button type="button" class="primary" id="aiReplace">Remplacer</button
+          ><button type="button" id="aiInsert">Insérer dessous</button
+          ><button type="button" id="aiNew">Nouvelle note</button>
+        </div>
+      </div>
+    </section>
     <section id="printNote"></section>
     <dialog id="gitDialog">
       <form id="repository">
@@ -289,6 +394,7 @@
     <script src="node_modules/codemirror/mode/markdown/markdown.js"></script>
     <script src="node_modules/codemirror/addon/edit/continuelist.js"></script>
     <script src="node_modules/codemirror/addon/display/placeholder.js"></script>
+    <script src="node_modules/codemirror/addon/hint/show-hint.js"></script>
     <script src="node_modules/codemirror/addon/selection/active-line.js"></script>
     <dialog id="importer" aria-labelledby="importHeading">
       <h2 id="importHeading">Importer dans Plume</h2>
@@ -342,11 +448,276 @@
         ><button class="primary" id="doImport" hidden>Importer</button>
       </div>
     </dialog>
+    <dialog id="history" aria-labelledby="historyHeading">
+      <div class="paneHead">
+        <h2 id="historyHeading">Historique</h2>
+        <label class="localChoice"
+          ><input type="checkbox" id="historyChanges" checked />Montrer les
+          changements</label
+        >
+      </div>
+      <div class="panes">
+        <div class="paneList"><div id="historyList"></div></div>
+        <div class="paneRead">
+          <p id="historyLegend"></p>
+          <article id="historyPreview"></article>
+        </div>
+      </div>
+      <p role="status" id="historyState" class="paneState"></p>
+      <div class="row">
+        <button type="button" id="historyClose">Fermer</button
+        ><button type="button" class="primary" id="historyRestore">
+          Restaurer cette version
+        </button>
+      </div>
+    </dialog>
+    <dialog id="trash" aria-labelledby="trashHeading">
+      <div class="paneHead">
+        <h2 id="trashHeading">Corbeille</h2>
+        <button type="button" id="trashEmpty">Vider la Corbeille</button>
+      </div>
+      <div class="panes">
+        <div class="paneList">
+          <input
+            id="trashQuery"
+            type="search"
+            placeholder="Titre, texte ou dossier…"
+            aria-label="Rechercher dans la Corbeille"
+          />
+          <label class="localChoice"
+            ><input type="checkbox" id="trashAll" />Tout sélectionner</label
+          >
+          <div id="trashList"></div>
+        </div>
+        <div class="paneRead">
+          <p id="trashWhere"></p>
+          <article id="trashPreview"></article>
+        </div>
+      </div>
+      <p role="status" id="trashState" class="paneState"></p>
+      <div class="row">
+        <button type="button" id="trashClose">Fermer</button
+        ><button type="button" id="trashDelete">Supprimer définitivement</button
+        ><button type="button" class="primary" id="trashRestore">
+          Restaurer
+        </button>
+      </div>
+    </dialog>
+    <dialog id="send" aria-labelledby="sendHeading">
+      <h2 id="sendHeading">Avant l’envoi</h2>
+      <p id="sendInfo"></p>
+      <div id="sendList"></div>
+      <details>
+        <summary>Voir le texte exact</summary>
+        <pre id="sendText"></pre>
+      </details>
+      <p role="status" id="sendState" class="paneState"></p>
+      <div class="row">
+        <button type="button" id="sendCancel">Annuler</button
+        ><button type="button" class="primary" id="sendGo">Envoyer</button>
+      </div>
+    </dialog>
+    <dialog id="dictation" aria-labelledby="dictHeading">
+      <h2 id="dictHeading">Dictée</h2>
+      <p role="status" id="dictState"></p>
+      <div id="dictRecord" hidden>
+        <strong id="dictTime">0:00</strong
+        ><meter id="dictLevel" min="0" max="1" aria-label="Niveau du micro"></meter>
+      </div>
+      <div id="dictReview" hidden>
+        <textarea id="dictText" rows="10" aria-label="Texte dicté"></textarea>
+        <div id="dictCleanRow">
+          <button type="button" id="dictClean" data-icon="spark">
+            Mettre en forme</button
+          ><select id="dictEngine" aria-label="Modèle local"></select
+          ><button type="button" id="dictRaw" hidden>Texte d’origine</button>
+        </div>
+        <label class="localChoice"
+          ><input type="checkbox" id="dictLocal" />Nouvelle note à garder sur ce
+          Mac, sans GitHub</label
+        >
+      </div>
+      <div class="row">
+        <button type="button" id="dictCancel">Annuler</button
+        ><button type="button" class="primary" id="dictStop" hidden>
+          Terminer</button
+        ><button type="button" id="dictInsert" hidden>Insérer dans la note</button
+        ><button type="button" class="primary" id="dictNew" hidden>
+          Nouvelle note
+        </button>
+      </div>
+    </dialog>
+    <dialog id="settings" aria-labelledby="settingsHeading">
+      <div class="paneHead">
+        <h2 id="settingsHeading">Réglages</h2>
+        <button type="button" id="settingsClose">Fermer</button>
+      </div>
+      <div class="settingsBody">
+        <section>
+          <h3>Confidentialité</h3>
+          <label class="pref"
+            ><input type="checkbox" data-pref="online" /><span
+              >Autoriser les modèles en ligne<small
+                >Claude, Codex, Copilot et les modèles Ollama hébergés. Sans
+                cette option, l’IA reste entièrement sur ce Mac.</small
+              ></span
+            ></label
+          >
+          <fieldset data-needs="online">
+            <label class="pref"
+              ><input type="checkbox" data-pref="filter" /><span
+                >Masquer les données sensibles avant l’envoi<small
+                  >Elles deviennent ⟦Personne 1⟧ ou ⟦E-mail 1⟧, puis reviennent
+                  dans la réponse. La détection peut en manquer : l’aperçu
+                  montre ce qui part.</small
+                ></span
+              ></label
+            >
+            <fieldset data-needs="filter" class="sub">
+              <label class="pref"
+                ><input type="checkbox" data-pref="contacts" /><span
+                  >E-mails et téléphones</span
+                ></label
+              >
+              <label class="pref"
+                ><input type="checkbox" data-pref="bank" /><span
+                  >IBAN, cartes et numéros de sécurité sociale</span
+                ></label
+              >
+              <label class="pref"
+                ><input type="checkbox" data-pref="secrets" /><span
+                  >Mots de passe et clés d’accès</span
+                ></label
+              >
+              <label class="pref"
+                ><input type="checkbox" data-pref="people" /><span
+                  >Noms de personnes, repérés par macOS</span
+                ></label
+              >
+              <label for="prefWords">Toujours masquer, un mot par ligne</label>
+              <textarea
+                id="prefWords"
+                rows="3"
+                placeholder="Nom d’un client&#10;Nom d’un projet"
+              ></textarea>
+            </fieldset>
+            <label class="pref line"
+              >Montrer ce qui part<select data-pref="confirm">
+                <option value="masked">Si quelque chose est masqué</option>
+                <option value="always">Avant chaque envoi</option>
+                <option value="never">Jamais</option>
+              </select></label
+            >
+          </fieldset>
+        </section>
+        <section>
+          <h3>Consommation</h3>
+          <p>
+            Rien ne part vers une IA en ligne sans un clic de ta part. La dictée,
+            les liens proposés et le masquage travaillent sur ce Mac et ne
+            consomment aucun token.
+          </p>
+          <label class="pref line"
+            >Question au carnet, en ligne<select data-pref="budget">
+              <option value="small">Économe · 6 000 tokens au plus</option>
+              <option value="medium">Équilibré · 12 000 tokens au plus</option>
+              <option value="large">Large · 20 000 tokens au plus</option>
+            </select></label
+          >
+        </section>
+        <section>
+          <h3>Fonctions</h3>
+          <label class="pref"
+            ><input type="checkbox" data-pref="links" /><span
+              >Proposer des liens entre notes<small
+                >Sous le texte, quand deux notes parlent du même sujet.</small
+              ></span
+            ></label
+          >
+          <label class="pref"
+            ><input type="checkbox" data-pref="contradictions" /><span
+              >Chercher les contradictions<small
+                >Un bouton de l’assistant compare la note ouverte aux
+                autres.</small
+              ></span
+            ></label
+          >
+          <fieldset data-needs="helper">
+            <label class="pref"
+              ><input type="checkbox" data-pref="dictation" /><span
+                >Dictée<small
+                  >Transcrite par macOS 26 ou plus récent, sans quitter ce Mac.
+                  L’enregistrement est effacé aussitôt.</small
+                ></span
+              ></label
+            >
+          </fieldset>
+        </section>
+        <section>
+          <h3>Claude Code et Codex</h3>
+          <label class="pref"
+            ><input type="checkbox" data-pref="mcp" /><span
+              >Laisser ces outils consulter le carnet<small
+                >En lecture seule, pendant que tu travailles dans le Terminal.
+                Ce qu’ils lisent part en ligne, vers leur service. Les notes à
+                cadenas sont exclues et le masquage ci-dessus s’applique.</small
+              ></span
+            ></label
+          >
+          <fieldset data-needs="mcp">
+            <div class="pref line" data-tool="claude">
+              Claude Code<span
+                ><button type="button" data-connect="on">Connecter</button
+                ><button type="button" data-connect="off">Déconnecter</button></span
+              >
+            </div>
+            <div class="pref line" data-tool="codex">
+              Codex<span
+                ><button type="button" data-connect="on">Connecter</button
+                ><button type="button" data-connect="off">Déconnecter</button></span
+              >
+            </div>
+          </fieldset>
+          <p id="prefNoTool" hidden>Aucun de ces outils n’est installé.</p>
+        </section>
+      </div>
+      <p role="status" id="settingsState" class="paneState"></p>
+    </dialog>
+    <dialog id="graph" aria-labelledby="graphHeading">
+      <div class="paneHead">
+        <h2 id="graphHeading">Graphe</h2>
+        <input
+          id="graphQuery"
+          type="search"
+          placeholder="Trouver une note…"
+          aria-label="Trouver une note dans le graphe"
+        />
+        <label class="localChoice"
+          ><input type="checkbox" id="graphNear" />Autour de la note
+          ouverte</label
+        >
+        <label class="localChoice"
+          ><input type="checkbox" id="graphTags" />Étiquettes</label
+        >
+        <button type="button" id="graphFit">Recentrer</button>
+        <button type="button" id="graphClose">Fermer</button>
+      </div>
+      <canvas id="graphView" role="img"></canvas>
+      <p role="status" id="graphState" class="paneState"></p>
+    </dialog>
     <script src="node_modules/@mozilla/readability/Readability.js"></script>
     <script src="build/importer.js"></script>
     <script src="build/icons.js"></script>
     <script src="build/github-ui.js"></script>
     <script src="build/tables.js"></script>
+    <script src="build/diagrams.js"></script>
+    <script src="build/settings-ui.js"></script>
+    <script src="build/dictation-ui.js"></script>
+    <script src="build/ai-ui.js"></script>
+    <script src="build/trash-ui.js"></script>
+    <script src="build/history-ui.js"></script>
+    <script src="build/links.js"></script>
+    <script src="build/graph.js"></script>
     <script src="build/ui.js"></script>
   </body>
 </html>

@@ -1,4 +1,11 @@
-import type { Note, Draft, Profile, Organize, Repository } from "./models";
+import type {
+  Note,
+  Draft,
+  Profile,
+  Organize,
+  Repository,
+  Trashed,
+} from "./models";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID, createHash } from "node:crypto";
@@ -46,6 +53,7 @@ function atomic(file: string, data: string | Buffer) {
 class Vault {
   readonly root: string;
   readonly dir: string;
+  readonly bin: string;
   readonly db: string;
   readonly conf: string;
   readonly images: Images;
@@ -57,6 +65,7 @@ class Vault {
     this.root = root;
     this.dir = path.join(root, "Notes");
     this.images = new Images(this.dir);
+    this.bin = path.join(root, "Corbeille");
     this.db = path.join(root, "objects.git");
     this.conf = path.join(root, "state.json");
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
@@ -182,15 +191,15 @@ class Vault {
     for (const rule of before) {
       if (within(canonical(rule), canonical(source))) {
         next.push(target + rule.slice(source.length));
-        // A public parent may contain a private child. Keep its remote
-        // path paused too, otherwise a rename looks like a Git deletion.
+        // Lock the old path too: the next sync withdraws its remote copy
+        // instead of downloading a version edited elsewhere.
         if (tracked.some((id) => within(canonical(id), canonical(rule))))
           next.push(rule);
       } else next.push(rule);
     }
     // A move out of a private folder must never publish its contents.
     if (this.paused(source) && !this.paused(target)) next.push(target);
-    // Keep an existing remote copy untouched when moving to a private path.
+    // Same when a synchronized note moves to or from a private path.
     if (this.paused(source) || this.paused(target)) {
       if (Object.keys(this.state.base).some((id) => within(id, source)))
         next.push(source);
@@ -211,6 +220,7 @@ class Vault {
     return {
       localOnly: this.rules(),
       folders,
+      trash: this.trashed().length,
       favorites: files
         .filter((n) => n.id.startsWith(starPrefix))
         .map((n) => n.id.slice(starPrefix.length)),
@@ -221,8 +231,8 @@ class Vault {
       last,
       pending:
         syncFiles.some((n) => base[n.id] !== n.rev) ||
-        syncFiles.length !==
-          Object.keys(base).filter((id) => !excluded(id)).length,
+        // Locked entries still listed here must be withdrawn from GitHub.
+        syncFiles.length !== Object.keys(base).length,
     };
   }
   organize({
@@ -297,12 +307,7 @@ class Vault {
         if (fs.existsSync(to)) throw Error("Ce nom existe déjà.");
         this.relocate(source, target, () => fs.renameSync(dir, to));
       } else if (action === "delete") {
-        if (fs.readdirSync(dir).some((x) => x !== marker))
-          throw Error(
-            "Déplace les notes et les sous-dossiers avant de supprimer ce dossier.",
-          );
-        fs.rmSync(path.join(dir, marker), { force: true });
-        fs.rmdirSync(dir);
+        this.removeFolder(source);
       } else throw Error("Nom ou opération invalide.");
     }
     return this.list();
@@ -374,17 +379,179 @@ class Vault {
       fs.unlinkSync(path.join(this.dir, id));
       return;
     }
+    const star = this.read(favoriteId(id));
+    fs.renameSync(path.join(this.dir, id), this.discard(id, !!star));
+    if (star) this.remove(star);
+  }
+  // Remembers where a note was, so that it can be restored as it was.
+  private discard(id: string, favorite: boolean) {
+    const name = randomUUID();
+    fs.mkdirSync(this.bin, { recursive: true, mode: 0o700 });
+    atomic(
+      path.join(this.bin, name + ".json"),
+      JSON.stringify({
+        id,
+        date: Date.now(),
+        localOnly: this.paused(id),
+        favorite,
+      }),
+    );
+    return path.join(this.bin, name + ".md");
+  }
+  // Every synchronized version of a note, whatever its folder at the time.
+  async history(id: string) {
+    if (!valid(id)) throw Error("Nom de note invalide");
     if (
-      this.paused(id) &&
-      this.read(favoriteId(id)) &&
-      !this.rules().includes(id)
+      !fs.existsSync(path.join(this.db, "HEAD")) ||
+      !(await this.git("for-each-ref", "refs/plume/latest")).trim()
     )
-      this.setRules([...this.rules(), id]);
-    const trash = path.join(this.root, "Corbeille");
-    fs.mkdirSync(trash, { recursive: true });
-    fs.renameSync(
-      path.join(this.dir, id),
-      path.join(trash, randomUUID() + ".md"),
+      return [];
+    const name = path.basename(id);
+    const log = await this.git(
+      "log",
+      "-n",
+      "300",
+      "--format=%x00%ct",
+      "--raw",
+      "--no-abbrev",
+      "--no-renames",
+      "refs/plume/latest",
+      "--",
+      /^[a-f0-9-]{36}\.md$/.test(name)
+        ? ":(glob)Notes/**/" + name
+        : ":(literal)Notes/" + id,
+    );
+    const versions: { oid: string; date: number }[] = [];
+    for (const commit of log.split("\0").slice(1)) {
+      const oid = [...commit.matchAll(/^:\d+ \d+ \w+ (\w+) /gm)]
+        .map((m) => m[1])
+        .find((x) => !/^0+$/.test(x));
+      if (!oid) continue;
+      // Moving a note does not make a new version: keep the oldest date.
+      if (versions.at(-1)?.oid === oid) versions.pop();
+      versions.push({ oid, date: Number(commit.split("\n")[0]) * 1000 });
+    }
+    return versions;
+  }
+  async version({ id, oid }: { id: string; oid: string }) {
+    if (!(await this.history(id)).some((v) => v.oid === oid))
+      throw Error("Version introuvable.");
+    return this.git("cat-file", "blob", oid);
+  }
+  async restoreVersion({ id, rev, oid }: { id: string; rev: string; oid: string }) {
+    const body = await this.version({ id, oid });
+    const versions = await this.history(id);
+    const old = this.read(id);
+    const saved = old && (await this.blob(old.body));
+    if (this.syncing)
+      throw Error("Synchronisation en cours. Réessaie après le transfert.");
+    if (!old || old.rev !== rev || this.read(id)?.rev !== rev)
+      throw Error("La note a changé. Rouvre l’historique.");
+    // A text that Git never received would otherwise be lost.
+    const kept = old.body !== body && !versions.some((v) => v.oid === saved);
+    if (kept) atomic(this.discard(id, false), old.body);
+    return { note: this.save({ id, rev, body }), kept };
+  }
+  trashed() {
+    if (!fs.existsSync(this.bin)) return [];
+    return fs
+      .readdirSync(this.bin, { withFileTypes: true })
+      .filter((f) => f.isFile() && /^[a-f0-9-]{36}\.md$/.test(f.name))
+      .map((f) => f.name);
+  }
+  trash(): Trashed[] {
+    return this.trashed()
+      .map((name) => {
+        const file = path.join(this.bin, name);
+        let meta;
+        try {
+          meta = JSON.parse(
+            fs.readFileSync(file.replace(/md$/, "json"), "utf8"),
+          );
+        } catch {
+          // Deleted by an earlier version, which kept only the text.
+        }
+        const known = !!meta && valid(meta.id);
+        return {
+          name,
+          body: fs.readFileSync(file, "utf8"),
+          id: known ? meta.id : name,
+          date: (known && meta.date) || fs.statSync(file).ctimeMs,
+          // When in doubt the note stays off GitHub.
+          localOnly: !known || meta.localOnly !== false,
+          favorite: known && !!meta.favorite,
+          known,
+        };
+      })
+      .sort((a, b) => b.date - a.date);
+  }
+  restore(names: string[]) {
+    if (this.syncing)
+      throw Error("Synchronisation en cours. Réessaie après le transfert.");
+    const items = this.trash().filter((n) => names.includes(n.name));
+    if (!items.length) throw Error("Cette note n’est plus dans la Corbeille.");
+    return items.map((n) => {
+      let id = n.id;
+      this.directory(parent(id), true);
+      if (fs.existsSync(path.join(this.dir, id)))
+        id = join(parent(id), randomUUID() + ".md");
+      // The lock comes first: the note must never exist here without it.
+      if (n.localOnly && !this.paused(id)) this.setRules([...this.rules(), id]);
+      fs.renameSync(path.join(this.bin, n.name), path.join(this.dir, id));
+      if (n.favorite && !this.read(favoriteId(id)))
+        this.save({ id: favoriteId(id), body: "" });
+      fs.rmSync(path.join(this.bin, n.name.replace(/md$/, "json")), {
+        force: true,
+      });
+      return id;
+    });
+  }
+  // Only the given notes: some may have been added since the user confirmed.
+  purge(names: string[]) {
+    for (const name of this.trashed().filter((n) => names.includes(n))) {
+      fs.rmSync(path.join(this.bin, name));
+      fs.rmSync(path.join(this.bin, name.replace(/md$/, "json")), {
+        force: true,
+      });
+    }
+  }
+  removeFolder(source: string) {
+    const strange: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of fs.readdirSync(this.directory(dir), {
+        withFileTypes: true,
+      })) {
+        const id = join(dir, f.name);
+        if (f.isDirectory() && folderOK(id.normalize("NFC"))) walk(id);
+        else if (f.name !== ".DS_Store" && !(f.isFile() && valid(id)))
+          strange.push(id);
+      }
+    };
+    walk(source);
+    // Never delete a file that Plume does not show.
+    if (strange.length)
+      throw Error(
+        "Ce dossier contient un fichier que Plume ne gère pas : " +
+          strange[0] +
+          ". Déplace-le dans le Finder avant de supprimer le dossier.",
+      );
+    for (const n of this.entries().files)
+      if (within(n.id, source)) this.remove(n);
+    fs.rmSync(this.directory(source), { recursive: true });
+    // With a repository, the next sync needs the lock to withdraw its copy.
+    if (!this.state.url) this.pruneRules();
+  }
+  // Forget locks whose note or folder no longer exists anywhere, so that a
+  // new folder with the same name is not silently locked.
+  pruneRules(elsewhere: Iterable<string> = []) {
+    const { files, folders } = this.entries();
+    const present = [...folders, ...files.map((n) => n.id), ...elsewhere];
+    this.setRules(
+      this.rules().filter(
+        (rule) =>
+          present.some((id) => within(canonical(id), canonical(rule))) ||
+          (rule.endsWith(".md") && this.read(favoriteId(rule))),
+      ),
     );
   }
   async git(...args: string[]): Promise<string> {
@@ -428,7 +595,7 @@ class Vault {
     }
   }
   async blob(body: string | Buffer) {
-    const file = path.join(this.root, "blob.tmp");
+    const file = path.join(this.root, randomUUID() + ".blob.tmp");
     atomic(file, body);
     try {
       return (await this.git("hash-object", "-w", "--", file)).trim();
@@ -480,7 +647,8 @@ class Vault {
       head = (await this.git("rev-parse", "FETCH_HEAD")).trim();
     }
     const remote = new Map<string, { oid: string; rev: string }>(),
-      remoteImages = new Map<string, string>();
+      remoteImages = new Map<string, string>(),
+      shown: { body: string }[] = [];
     if (head) {
       const tree = await this.git("ls-tree", "-rz", head, "--", "Notes/");
       for (const line of tree.split("\0")) {
@@ -500,8 +668,14 @@ class Vault {
           !valid(id) ||
           line.split("\t").length !== 2 ||
           !meta.startsWith("100644 blob ")
-        )
+        ) {
+          // Not shown by Plume, but it may still use an image.
+          if (/ blob /.test(meta) && /\.(md|markdown)$/i.test(name))
+            shown.push({
+              body: await this.git("cat-file", "blob", meta.split(" ")[2]),
+            });
           continue;
+        }
         const oid = meta.split(" ")[2];
         const cached = previous.objects?.[id];
         const rev =
@@ -513,8 +687,28 @@ class Vault {
     }
     const files = this.entries().files;
     const excluded = this.exclusions(files, remote.keys());
-    // read-tree retains excluded blobs unchanged. Never treat them as deletions.
-    for (const id of remote.keys()) if (excluded(id)) remote.delete(id);
+    // A lock means "not on GitHub": withdraw every locked entry this Mac knows.
+    // Entries it never had belong to another device and are left alone.
+    const here = new Map(files.map((n) => [n.id, n])),
+      withdrawn: string[] = [],
+      foreign = new Set<string>(),
+      rescued: Draft[] = [];
+    for (const [id, { oid, rev }] of remote) {
+      if (!excluded(id)) continue;
+      remote.delete(id);
+      const note = id.endsWith(".md") && !id.startsWith(starPrefix);
+      const known = here.has(id) || Object.hasOwn(previous.base, id);
+      const body = note ? await this.git("cat-file", "blob", oid) : "";
+      if (!known) {
+        shown.push({ body });
+        foreign.add(id);
+        continue;
+      }
+      withdrawn.push("Notes/" + id);
+      // Edited on another device since the last sync: keep that version here.
+      if (note && rev !== previous.base[id] && rev !== here.get(id)?.rev)
+        rescued.push({ id: join(parent(id), randomUUID() + ".md"), body });
+    }
     const local = new Map(
       files.filter((n) => !excluded(n.id)).map((n) => [n.id, n]),
     );
@@ -556,10 +750,16 @@ class Vault {
       }
     }
     await this.git("read-tree", head || "--empty");
-    await this.images.sync(this, remoteImages, [
+    shown.push(
       ...local.values(),
       ...updates.filter((u) => u.body !== undefined),
-    ]);
+    );
+    await this.images.sync(this, remoteImages, shown);
+    // Images that no synchronized note uses any more leave the repository.
+    // Their local files stay, in case a note comes back from the trash.
+    for (const name of remoteImages.keys())
+      if (!shown.some((n) => n.body.includes(name)))
+        withdrawn.push(prefix + name);
     for (const [id, n] of out)
       if (n.oid !== remote.get(id)?.oid)
         await this.git(
@@ -571,15 +771,16 @@ class Vault {
           "Notes/" + id,
         );
     for (const id of remote.keys())
-      if (!out.has(id))
-        await this.git(
-          "--work-tree=" + this.root,
-          "--git-dir=" + this.db,
-          "update-index",
-          "--force-remove",
-          "--",
-          "Notes/" + id,
-        );
+      if (!out.has(id)) withdrawn.push("Notes/" + id);
+    for (const name of withdrawn)
+      await this.git(
+        "--work-tree=" + this.root,
+        "--git-dir=" + this.db,
+        "update-index",
+        "--force-remove",
+        "--",
+        name,
+      );
     const tree = (await this.git("write-tree")).trim();
     if (
       !head ||
@@ -594,9 +795,11 @@ class Vault {
           "Plume · Notes " + new Date().toISOString(),
         )
       ).trim();
-      await this.git("update-ref", "refs/plume/latest", commit);
       await this.git("push", url, commit + ":" + ref);
+      head = commit;
     }
+    // Keeps every version available offline for the history window.
+    await this.git("update-ref", "refs/plume/latest", head);
     // Once the new remote is committed, never send its downloaded notes
     // to the old repository, even if a local write fails mid-transfer.
     if (switching) {
@@ -612,8 +815,15 @@ class Vault {
       atomic(this.conf, JSON.stringify(linked));
       this.state = linked;
     }
+    for (const { id, body } of rescued) {
+      if (!this.paused(id)) this.setRules([...this.rules(), id]);
+      this.save({ id, body });
+      conflicts++;
+    }
     for (const u of updates) {
       if (this.paused(u.id)) continue;
+      // A favorite may already have left with its note.
+      if (u.body === undefined && !this.read(u.id)) continue;
       if (this.read(u.id)?.rev !== u.old) {
         if (u.body !== undefined) this.save({ body: u.body });
         conflicts++;
@@ -635,21 +845,17 @@ class Vault {
       )
         fs.rmdirSync(full);
     }
-    // Keep the last common revision for a safe three-way merge on resume.
-    const frozen = Object.entries(base).filter(([id]) => excluded(id));
+    this.pruneRules(foreign);
     const state = {
       ...this.state,
       ghRepo: repo,
       url,
       branch,
       last: Date.now(),
-      base: Object.fromEntries([
-        ...frozen,
-        ...[...out].map(([id, n]) => [id, n.rev]),
-      ]),
+      base: Object.fromEntries([...out].map(([id, n]) => [id, n.rev])),
       objects: Object.fromEntries([
         ...Object.entries(previous.objects || {}).filter(([id]) =>
-          excluded(id),
+          foreign.has(id),
         ),
         ...out,
       ]),

@@ -1,4 +1,9 @@
 import { pdfExport } from "./pdf";
+import { assistant, findTool } from "./ai";
+import { hasHelper, transcribe } from "./helper";
+import { connectTool } from "./connect";
+import { related } from "./search";
+import { readSettings, saveSettings, type Settings } from "./settings";
 import { localPicker } from "./local-picker";
 import { setupUpdates } from "./updates";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
@@ -10,7 +15,25 @@ app.setName("Plume");
 function makeActions(win: BrowserWindow, gh: GitHub, v: Vault) {
   let syncing = false;
   const picker = localPicker((options) => dialog.showOpenDialog(win, options));
+  const notes = () =>
+    v.list().notes.map((n) => ({ ...n, private: v.paused(n.id) }));
+  const settings = () => ({
+    ...readSettings(v.root),
+    // What this Mac can do, for the settings page.
+    helper: hasHelper(),
+    tools: ["claude", "codex"].filter((tool) => findTool(tool)),
+  });
   const actions = {
+    settings,
+    saveSettings: (patch: Partial<Settings>) => {
+      saveSettings(v.root, patch);
+      return settings();
+    },
+    transcribe: (wav: Uint8Array) => transcribe(wav),
+    related: (id: string) =>
+      readSettings(v.root).links ? related(id, notes()) : [],
+    connectTool: (arg: { tool: string; on: boolean }) =>
+      connectTool(arg, findTool(arg?.tool), v.root),
     pickImport: picker.pick,
     importImage: async (key: string) => v.images.add(await picker.image(key)),
     clearImport: picker.clear,
@@ -31,10 +54,25 @@ function makeActions(win: BrowserWindow, gh: GitHub, v: Vault) {
           preferCSSPageSize: true,
         }),
     ),
+    ...assistant({
+      isPrivate: (source) => v.paused(source),
+      notes,
+      settings: () => readSettings(v.root),
+      progress: (chunk) => {
+        if (!win.isDestroyed()) win.webContents.send("ai-chunk", chunk);
+      },
+    }),
     list: () => v.list(),
     organize: (arg: import("./models").Organize) => v.organize(arg),
     save: (n: import("./models").Draft) => v.save(n),
     remove: (n: Pick<import("./models").Note, "id" | "rev">) => v.remove(n),
+    trash: () => v.trash(),
+    restore: (names: string[]) => v.restore(names),
+    purge: (names: string[]) => v.purge(names),
+    history: (id: string) => v.history(id),
+    version: (arg: { id: string; oid: string }) => v.version(arg),
+    restoreVersion: (arg: { id: string; rev: string; oid: string }) =>
+      v.restoreVersion(arg),
     folder: () => shell.openPath(v.dir),
     githubList: (page?: number) => gh.list(page),
     githubLogin: () =>
@@ -136,7 +174,19 @@ else
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     let closing = false;
+    // The locks were lost with the damaged profile: close the outside access.
+    if (v.damaged) saveSettings(v.root, { mcp: false });
+    // Only the microphone, and only for this window.
+    const allow = (permission: string, details: { mediaTypes?: string[] }) =>
+      permission === "media" &&
+      !!details.mediaTypes?.length &&
+      details.mediaTypes.every((type) => type === "audio");
+    win.webContents.session?.setPermissionRequestHandler(
+      (contents, permission, answer, details) =>
+        answer(contents === win.webContents && allow(permission, details as { mediaTypes?: string[] })),
+    );
     const actions = makeActions(win, gh, v);
+    app.on("will-quit", () => actions.aiStop());
     for (const [name, fn] of Object.entries(actions))
       ipcMain.handle(name, (e, arg) => {
         if (e.senderFrame !== win.webContents.mainFrame)

@@ -37,6 +37,7 @@ Le premier lancement peut télécharger le binaire Electron. Pour les lancements
 - ⌘ N crée une note. La première ligne sert de titre. ⌘ K recherche dans tout le texte.
 - ⌘ B et ⌘ I appliquent le gras et l’italique. Les titres, le gras, l’italique, les citations et le code se mettent en forme pendant la frappe. Les délimiteurs de mise en forme redeviennent visibles sur la ligne active. Clique sur une case pour cocher une tâche. Entrée continue une liste. « Aperçu » affiche le Markdown sans charger de contenu externe.
 - Plume écrit le texte brut après 350 ms d’inactivité. Le bouton « Notes » révèle le dossier local dans le Finder. Les fichiers sont nommés par identifiant stable pour permettre les changements de titre.
+- ⌘ ⌫ supprime la note ouverte, après confirmation, quand le curseur n’est pas dans un texte. Pendant l’écriture, ce raccourci efface jusqu’au début de la ligne, comme partout sur Mac.
 - ⌘ S sauvegarde immédiatement et lance la synchronisation si le dépôt est connecté. Attends l’état « Synchronisé » avant de changer de machine. Si tu quittes avant le prochain envoi, les changements locaux repartent au démarrage suivant.
 
 ## Tableaux
@@ -45,6 +46,21 @@ Le premier lancement peut télécharger le binaire Electron. Pour les lancements
 - Clique sur une cellule pour modifier son Markdown. Tab et Maj + Tab passent d’une cellule à l’autre. Entrée passe à la ligne suivante et Échap annule la saisie en cours.
 - Clique sur une case pour la cocher. Sur un lien HTTPS, ⌘ + clic ouvre la destination dans le navigateur.
 - Les commandes sous le tableau permettent d’ajouter ou de supprimer des lignes et des colonnes. Le bouton MD affiche le Markdown brut de tous les tableaux de la note. Grille rétablit la vue éditable.
+
+## Schémas
+
+Le bouton schéma insère un bloc [Mermaid](https://mermaid.js.org) prêt à modifier. Le dessin apparaît sous le bloc pendant la frappe, et le remplace dans l’aperçu et le PDF :
+
+````markdown
+```mermaid
+flowchart TD
+  A[Idée] --> B{Utile ?}
+  B -->|Oui| C[Écrire]
+  B -->|Non| D[Oublier]
+```
+````
+
+Les autres types de Mermaid fonctionnent aussi : séquence, Gantt, camembert, carte mentale… Un bloc incomplet signale l’erreur et reste lisible en texte. GitHub affiche ces schémas dans le dépôt. Le dessin est réalisé sur le Mac, sans connexion. L’assistant IA peut en écrire : demande par exemple « ajoute un schéma des étapes ».
 
 ## Indentation, images et PDF
 
@@ -72,13 +88,74 @@ Vérifie l’aperçu, la destination et les étiquettes avant de valider. Chaque
 
 Pour les imports web, écris sous **Mes annotations**. Le bouton **Actualiser** compare le texte à la demande. Les modifications du corps importé déclenchent une proposition de copie. Une référence Markdown en fin de fichier conserve l’URL, la date et l’empreinte du contenu. L’éditeur masque cette ligne.
 
+## Écrire avec une IA
+
+**⌘ J** ou le bouton **IA** ouvre l’assistant. Il utilise les outils déjà installés et connectés sur ton Mac, sans clé à saisir dans Plume :
+
+- **Claude** avec [Claude Code](https://claude.com/claude-code). Le texte est envoyé à Anthropic.
+- **Codex** avec [Codex CLI](https://developers.openai.com/codex/cli). Le texte est envoyé à OpenAI.
+- **Copilot** avec [Copilot CLI](https://github.com/github/copilot-cli). Le texte est envoyé à GitHub.
+- **Ollama** avec chacun de tes modèles. L’application Ollama doit être ouverte. Les modèles locaux gardent le texte sur le Mac. Ceux hébergés par Ollama sont signalés « en ligne ».
+
+Choisis l’outil, puis le modèle. Seuls les outils installés apparaissent, et Plume retient ton dernier modèle pour chacun. Certains modèles listés peuvent être refusés selon ton abonnement.
+
+Sélectionne un passage, ou rien pour traiter toute la note, puis choisis **Relire**, **Enrichir**, **Résumer** ou **Titre et #**. Le champ libre sert à une demande sur ce texte, à un sujet pour **Écrire une note**, ou à une question pour **Demander au carnet**.
+
+**Demander au carnet** cherche les passages utiles dans toutes tes notes, sur ton Mac, puis les transmet au modèle choisi. La note ouverte n’a pas de priorité : pour l’interroger seule, utilise **Demander**. La réponse cite ses sources : clique sur un numéro pour ouvrir la note. Un modèle en ligne ne reçoit jamais les notes à cadenas. Avec un modèle local, une note créée à partir d’une réponse qui a pu s’appuyer sur elles est verrouillée d’office.
+
+- L’IA ne modifie jamais une note seule. Relis la proposition, puis choisis **Remplacer**, **Insérer dessous** ou **Nouvelle note**. ⌘ Z annule. Si le texte a changé entre-temps, Plume refuse de l’écraser.
+- Rien n’est envoyé avant un clic sur une action. Seuls le texte traité, le titre et ta demande sont transmis, ou les extraits de notes pour une question au carnet. Les images ne le sont pas.
+- Une note gardée sur ce Mac n’est accessible qu’aux modèles Ollama locaux.
+- Claude, Codex et Copilot sont lancés dans un dossier vide, sans accès au terminal, à tes fichiers ni à tes extensions, même si une note le demande.
+- Une IA peut se tromper. Vérifie les faits, surtout avec un petit modèle local.
+
+### Ce qui part, et ce qui reste
+
+- Avant un envoi à un modèle en ligne, Plume repère sur ton Mac les e-mails, téléphones, IBAN, cartes, numéros de sécurité sociale, mots de passe, clés d’accès et noms de personnes, plus les mots de ta liste. Il les remplace par des repères comme `⟦Personne 1⟧`, puis remet les vraies valeurs dans la réponse.
+- Une fenêtre montre ce qui est masqué, le texte exact et une estimation des tokens. Décoche ce qui peut partir tel quel.
+- La détection peut manquer un nom ou en voir un de trop. Elle ne remplace pas le cadenas pour une note vraiment confidentielle.
+- **Contradictions** compare la note ouverte à celles qui s’en rapprochent le plus. Plume ne montre que les passages dont les deux citations existent mot pour mot, mais une contradiction peut lui échapper.
+
+## Dicter une note
+
+Clique sur le micro ou utilise ⌘ ⇧ D, parle, puis **Terminer**. La transcription est faite par macOS, sur ton Mac, et l’enregistrement est effacé aussitôt. La première fois, macOS peut télécharger la voix française. **Mettre en forme** corrige la ponctuation avec un modèle Ollama local. La dictée demande macOS 26 ou une version plus récente.
+
+## Consulter le carnet depuis Claude Code ou Codex
+
+Dans les réglages, active **Laisser ces outils consulter le carnet**, puis clique sur **Connecter**. Plume s’ajoute à la configuration de l’outil. Il peut alors chercher et lire tes notes, sans les modifier, même quand Plume est fermée. Ce qu’il lit part en ligne vers son service : les notes à cadenas sont exclues et le masquage s’applique. L’accès est coupé par défaut et se coupe à tout moment dans les réglages.
+
+## Réglages
+
+L’engrenage ou ⌘ , ouvre les réglages. Chaque fonction s’y coupe séparément. Tu peux interdire tout modèle en ligne et limiter la taille des questions au carnet. Les liens proposés, le masquage et la dictée travaillent sur ton Mac et ne consomment aucun token.
+
+## Relier les notes
+
+Tape `[[` puis quelques lettres, ou clique sur le maillon dans la barre d’édition, pour citer une autre note. Un texte sélectionné devient le lien. ⌘ clic ouvre le lien dans l’éditeur, un clic suffit dans l’aperçu. Sous le texte, Plume montre les notes citées et celles qui citent la note ouverte. Renommer une note met à jour les liens qui pointent vers elle.
+
+Ajoute `#` pour viser un passage : `[[Note#` propose les titres puis les paragraphes de cette note, `[[#` ceux de la note ouverte. Pour un paragraphe, Plume ajoute à la fin de celui-ci un petit repère comme `^a1b2c3`, discret dans l’éditeur et masqué dans l’aperçu et le PDF. La syntaxe est celle d’Obsidian. Si tu modifies ensuite un titre de section, les liens vers ce titre ouvrent toujours la note, mais plus le passage.
+
+Sous le texte, **À relier ?** propose des notes qui parlent du même sujet, ou dont le titre est déjà écrit. Clique pour ajouter le lien, ou sur × pour ne plus voir la proposition.
+
+**Graphe**, dans la barre latérale ou avec ⌘ ⇧ G, dessine les notes et leurs liens. Survole un point pour voir ses voisins, clique pour ouvrir la note, fais glisser pour te déplacer et utilise la molette pour zoomer. Tu peux te limiter à l’entourage de la note ouverte ou ajouter les étiquettes. Il est calculé sur ton Mac.
+
+Les notes à cadenas ne sont pas proposées depuis une note synchronisée, pour que leur titre ne parte pas sur GitHub.
+
+## Corbeille et historique
+
+- **Corbeille**, dans la barre latérale, garde les notes supprimées. Tu peux les relire, les restaurer dans leur dossier ou les supprimer définitivement. Supprimer un dossier y envoie toutes ses notes en une fois.
+- Une note supprimée avec une version antérieure à la 1.2 revient sans dossier et avec un cadenas, car son origine n’était pas enregistrée.
+- L’horloge, dans la barre du haut, ouvre l’**historique** de la note : une version par synchronisation, avec les différences. Si le texte remplacé n’a jamais été synchronisé, une copie part dans la Corbeille. Sans dépôt GitHub, il n’y a pas d’historique.
+- Une image qu’aucune note synchronisée n’utilise plus quitte GitHub. Son fichier reste sur ce Mac.
+
 ## Garder une note ou un dossier sur ce Mac
 
 - Clique sur le cadenas à côté de **Nouvelle note** pour créer une note locale dès le départ. Tu peux aussi cocher **Garder sur ce Mac** pendant la création d’un dossier ou un import.
 - Pour une note existante, utilise le cadenas dans la barre du haut. Pour un dossier, survole son nom et clique sur le cadenas. Le réglage couvre aussi les sous-dossiers, les nouvelles notes et leurs favoris.
 - Le cadenas fermé indique une exclusion sur cet appareil. Pour reprendre la synchronisation, clique à nouveau dessus. Si le choix est hérité, réactive d’abord le dossier parent. Une note sortie d’un dossier exclu reste locale jusqu’à réactivation explicite.
 - Plume conserve les fichiers Markdown sur le disque. Ce réglage ne chiffre pas les fichiers. Les images utilisées uniquement par des notes exclues ne sont pas envoyées. Une image partagée avec une note synchronisée suit cette dernière.
-- Les versions déjà envoyées restent sur GitHub, dans l’historique et sur les autres appareils. Pendant l’exclusion, Plume ne leur applique aucune modification, y compris les suppressions locales. Les réglages restent dans le profil de ce Mac.
+- Verrouiller une note ou un dossier déjà envoyé retire sa copie de GitHub à la prochaine synchronisation, avec ses favoris et les images qu’aucune autre note n’utilise. Sur tes autres appareils, la note part dans la Corbeille. Si l’un d’eux l’avait modifiée entre-temps, sa version est d’abord enregistrée ici, verrouillée.
+- Les anciennes versions restent lisibles dans l’historique Git du dépôt. Pour les effacer vraiment, connecte Plume à un nouveau dépôt privé puis supprime l’ancien.
+- Les cadenas sont propres à ce Mac. Une note créée sur un autre appareil dans un dossier du même nom n’est ni téléchargée ici ni retirée de GitHub.
 - Si le fichier de réglages devient illisible, Plume le met de côté, prévient et s’ouvre avec les notes intactes. GitHub est alors déconnecté et les cadenas sont à remettre avant de le reconnecter.
 
 ## Connecter GitHub
@@ -91,7 +168,7 @@ Le mode **Utiliser une URL Git** reste disponible à la première connexion pour
 
 Le dossier distant est `Notes/` sur la branche par défaut (main pour un dépôt vide). Plume parcourt aussi les sous-dossiers. Seuls les fichiers de notes en UTF-8 dont le nom correspond à `^[a-z0-9][a-z0-9_-]{0,149}\.md$` sont gérés. Les autres fichiers, notamment le README à la racine, sont préservés. Utilise des fichiers ordinaires sans mode exécutable. Pour importer un ancien carnet, copie d’abord ses fichiers compatibles dans Notes/ sur GitHub.
 
-Plume synchronise au démarrage, après 8 secondes sans saisie et toutes les deux minutes. En cas d’échec, le texte reste sur le disque. Vérifie les accès Git et clique sur « Synchroniser ». Aucun push forcé. Si deux appareils modifient une même note, les deux textes sont conservés dans des fichiers distincts. En cas de conflit modification/suppression, le texte modifié est conservé. Une suppression normale se propage à la prochaine synchro. Le dossier Corbeille, voisin du dossier local Notes, conserve les copies supprimées. L’historique Git contient également les versions déjà envoyées.
+Plume synchronise au démarrage, après 8 secondes sans saisie et toutes les deux minutes. En cas d’échec, le texte reste sur le disque. Vérifie les accès Git et clique sur « Synchroniser ». Aucun push forcé. Si deux appareils modifient une même note, les deux textes sont conservés dans des fichiers distincts. En cas de conflit modification/suppression, le texte modifié est conservé. Une suppression normale se propage à la prochaine synchro. L’historique Git contient également les versions déjà envoyées.
 
 ## Tests
 

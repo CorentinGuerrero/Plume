@@ -9,9 +9,7 @@ const favorite = (n: NoteRecord) => data.favorites?.includes(leaf(n.id));
 const tagsOf = (body: string) => [
   ...new Set(
     Array.from(
-      body
-        .replace(/^```[^]*?^```.*$|^~~~[^]*?^~~~.*$|`[^`\n]*`/gm, "")
-        .matchAll(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{M}\p{N}_/-]*)/gu),
+      withoutCode(body).matchAll(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{M}\p{N}_/-]*)/gu),
       (m) => m[1].toLowerCase(),
     ),
   ),
@@ -151,7 +149,9 @@ function togglePrivacy(id: string, folder = false) {
   const prompt = pause
     ? subject +
       (folder ? " ne seront plus synchronisés" : " ne sera plus synchronisée") +
-      " sur ce Mac. Les versions déjà sur GitHub y resteront."
+      (data.url
+        ? ". La copie sur GitHub sera supprimée à la prochaine synchronisation et ira dans la Corbeille de tes autres appareils. Les anciennes versions restent dans l’historique du dépôt."
+        : ".")
     : "Réactiver la synchronisation GitHub ? Les modifications locales pourront être envoyées au dépôt.";
   if (confirm(prompt)) organize("privacy", id, "", pause);
 }
@@ -181,6 +181,14 @@ function sidebar() {
     if (key !== "star") target(b, "");
     $("#views").append(b);
   }
+  const map = button("Graphe des notes (⌘ ⇧ G)", "graph", () => openGraph());
+  map.append(node("span", "Graphe"));
+  map.className = "item";
+  $("#views").append(map);
+  const bin = button("Corbeille", "trash", () => openTrash());
+  bin.append(node("span", "Corbeille"), node("small", String(data.trash || "")));
+  bin.className = "item";
+  $("#views").append(bin);
   function tree(dir: string, container: HTMLElement) {
     for (const f of folders.filter((x) => parentOf(x) === dir)) {
       const line = node("div", "", "folderLine"),
@@ -211,7 +219,7 @@ function sidebar() {
         privacy,
         button("Créer un sous-dossier", "plus", () => startFolder(f)),
         button("Renommer", "pen", () => manage("rename", f)),
-        button("Supprimer le dossier vide", "trash", () => manage("delete", f)),
+        button("Supprimer le dossier", "trash", () => manage("delete", f)),
       );
       draggable(b, { source: f, folder: true });
       target(line, f);
@@ -269,7 +277,7 @@ function organize(
     if (
       action === "create" ||
       (action === "move" && current?.id === source) ||
-      (action === "delete" && pathFilter === source)
+      (action === "delete" && scope === "folder" && inside(pathFilter, source))
     ) {
       pathFilter = action === "delete" ? parentOf(source) : target;
       scope = pathFilter ? "folder" : "inbox";
@@ -283,17 +291,44 @@ function organize(
     schedule();
   });
 }
+function folderContents(folder: string) {
+  const notes = data.notes.filter((n) => inside(n.id, folder)).length,
+    folders = data.folders.filter((f) => f !== folder && inside(f, folder)).length;
+  const count = (n: number, one: string, many: string) =>
+    n ? [n + " " + (n > 1 ? many : one)] : [];
+  const parts = [
+    ...count(notes, "note", "notes"),
+    ...count(folders, "sous-dossier", "sous-dossiers"),
+  ];
+  if (!parts.length) return "« " + folder + " » est vide.";
+  return (
+    "« " +
+    folder +
+    " » contient " +
+    parts.join(" et ") +
+    "." +
+    (notes
+      ? " Les notes iront dans la Corbeille" +
+        (data.url && !localRoot(folder) ? " et quitteront GitHub" : "") +
+        "."
+      : "")
+  );
+}
 function manage(action: "rename" | "delete" | "move", source: string) {
   const modal = $("#manage"),
     name = $("#name"),
     dest = $("#destination");
   $("#heading").textContent = {
     rename: "Renommer le dossier",
-    delete: "Supprimer ce dossier vide ?",
+    delete: "Supprimer ce dossier ?",
     move: "Déplacer la note",
   }[action];
   $("#context").textContent =
-    action === "move" ? titleOf(current) : source || "Notes";
+    action === "move"
+      ? titleOf(current)
+      : action === "delete"
+        ? folderContents(source)
+        : source || "Notes";
   name.hidden = action !== "rename";
   name.required = !name.hidden;
   name.oninput = () => name.setCustomValidity("");
@@ -362,6 +397,7 @@ const tables = attachTables(editor, changed, (href) =>
 let data: Awaited<ReturnType<typeof api.list>> = {
     notes: [],
     folders: [],
+    trash: 0,
     localOnly: [],
     favorites: [],
     url: undefined,
@@ -400,6 +436,110 @@ function job(fn: () => Promise<void>) {
   return queue;
 }
 const titleInput = $("#title");
+let prefs: Prefs | undefined;
+const ai = setupAI({
+  prefs: () => prefs,
+  api,
+  open: openNote,
+  editor,
+  tables,
+  render: renderMarkdown,
+  context: () => ({
+    note: current,
+    title: titleInput.value,
+    folder: current
+      ? parentOf(current.id)
+      : scope === "folder"
+        ? pathFilter
+        : "",
+    private: !!localRoot(
+      current?.id || (scope === "folder" ? pathFilter : ""),
+    ),
+    preview: $("#body").hidden,
+  }),
+  write: () => {
+    if ($("#body").hidden) mode(false);
+  },
+  label: (title, tags) => {
+    if (title) {
+      titleInput.select();
+      // Unlike an assignment, this keeps the field's own undo history.
+      if (!document.execCommand?.("insertText", false, title)) {
+        titleInput.value = title;
+        changed();
+      }
+    }
+    const known = tagsOf(editor.getValue());
+    const added = [...new Set(tags.map((t) => t.toLowerCase()))].filter(
+      (t) => !known.includes(t.slice(1)),
+    );
+    if (!added.length) return;
+    const value = editor.getValue();
+    editor.replaceRange(
+      (value.trim() ? "\n\n" : "") + added.join(" "),
+      editor.posFromIndex(value.trimEnd().length),
+      editor.posFromIndex(value.length),
+      "+ai",
+    );
+  },
+  create: createNote,
+});
+async function createNote(body: string, folder: string, localOnly: boolean) {
+    let created = false;
+    await job(async () => {
+      await flush();
+      const n = await api.save({ body, folder, localOnly });
+      data = await api.list();
+      if (!matches(n, scope, pathFilter)) {
+        scope = "notes";
+        pathFilter = "";
+      }
+      $("#query").value = "";
+      select(n);
+      schedule();
+      created = true;
+    });
+    return created;
+}
+const preferences = setupSettings({
+  api,
+  changed: (next) => {
+    prefs = next;
+    $("#dictate").hidden = !(next.dictation && next.helper);
+    ai.reload();
+    suggest();
+  },
+});
+$("#openSettings").onclick = () =>
+  preferences.open().catch((e) => warn(e.message));
+api.onSettings?.(() => {
+  if (!$("dialog[open]")) $("#openSettings").click();
+});
+const dictate = setupDictation({
+  api,
+  context: () => ({
+    note: !!current,
+    private: !!localRoot(
+      current?.id || (scope === "folder" ? pathFilter : ""),
+    ),
+  }),
+  insert: (text) => {
+    if (!current) return;
+    if ($("#body").hidden) mode(false);
+    tables.finish();
+    const at = editor.getCursor("to"),
+      before = editor.getLine(at.line).slice(0, at.ch);
+    editor.replaceRange((/\S$/.test(before) ? " " : "") + text, at, at, "+dictation");
+    editor.focus();
+  },
+  create: (body, localOnly) =>
+    createNote(
+      body,
+      current ? parentOf(current.id) : scope === "folder" ? pathFilter : "",
+      localOnly,
+    ),
+});
+$("#dictate").onclick = dictate;
 const titleOf = (n: import("./models").Note) =>
   n.body
     .trim()
@@ -415,6 +555,399 @@ const dateLabel = (date: number) =>
         ? undefined
         : "numeric",
   });
+function openNote(id: string) {
+  return job(async () => {
+    await flush();
+    const n = data.notes.find((x) => x.id === id);
+    if (!n) throw Error("Cette note n’existe plus.");
+    if (!visible().includes(n)) {
+      scope = "notes";
+      pathFilter = "";
+      $("#query").value = "";
+    }
+    select(n);
+  });
+}
+type NoteIndex = Map<string, NoteRecord[]>;
+function indexNotes(): NoteIndex {
+  const index: NoteIndex = new Map();
+  for (const n of [...data.notes].sort((a, b) => b.date - a.date)) {
+    const key = linkKey(titleOf(n));
+    if (index.has(key)) index.get(key).push(n);
+    else index.set(key, [n]);
+  }
+  return index;
+}
+// Two notes may share a title: prefer the same folder, then the latest.
+function linkedPart(name: string, from = current, index = indexNotes()) {
+  if (name.startsWith("#"))
+    return from && { note: from, anchor: name.slice(1).trim() };
+  const link = splitLink(name, (title) => {
+    const same = index.get(linkKey(title));
+    return (
+      same?.find((n) => parentOf(n.id) === parentOf(from?.id || "")) ||
+      same?.[0]
+    );
+  });
+  return link && { note: link.found, anchor: link.anchor };
+}
+function linkedNote(name: string, from = current, index?: NoteIndex) {
+  return linkedPart(name, from, index)?.note;
+}
+function followLink(name: string) {
+  const link = linkedPart(name);
+  if (link) {
+    const { note, anchor } = link;
+    // A link inside the note being read keeps the reading mode.
+    if (note.id === current?.id && anchor && $("#body").hidden) {
+      const target = readAnchor(anchor);
+      if (target) return target.scrollIntoView?.({ behavior: "smooth" });
+    }
+    const opened = note.id === current?.id ? job(flush) : openNote(note.id);
+    return opened.then(() => {
+      if (current?.id !== note.id || !anchor) return;
+      if ($("#body").hidden) mode(false);
+      if (!links.reveal(anchor))
+        $("#saved").textContent = "Passage introuvable dans cette note";
+    });
+  }
+  // Only the title: the heading does not exist yet.
+  name = name.split("#")[0].trim() || name;
+  if (!confirm("Aucune note ne s’appelle « " + name + " ». La créer ?")) return;
+  const folder = parentOf(current?.id || ""),
+    locked = !!localRoot(current?.id);
+  return job(async () => {
+    await flush();
+    const n = await api.save({
+      body: "# " + name + "\n\n",
+      folder,
+      localOnly: locked,
+    });
+    data = await api.list();
+    if (!matches(n, scope, pathFilter)) {
+      scope = "notes";
+      pathFilter = "";
+    }
+    $("#query").value = "";
+    select(n);
+    schedule();
+  });
+}
+function readAnchor(anchor: string) {
+  const article = $("article");
+  if (anchor.startsWith("^"))
+    return [...article.querySelectorAll<HTMLElement>("[data-block]")].find(
+      (x) => x.dataset.block.toLowerCase() === anchor.slice(1).toLowerCase(),
+    )?.parentElement;
+  const heads = [...article.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6")];
+  const named = (text: string) =>
+    heads.find((h) => anchorKey(h.textContent) === anchorKey(text));
+  return named(anchor) || named(anchor.split("#").pop());
+}
+function showLinks() {
+  const box = $("#links");
+  box.replaceChildren();
+  if (current) {
+    const row = (label: string, notes: NoteRecord[]) => {
+      if (!notes.length) return;
+      box.append(node("span", label));
+      for (const n of notes) {
+        const b = button("Ouvrir « " + titleOf(n) + " »", "notes", () =>
+          openNote(n.id),
+        );
+        b.append(titleOf(n));
+        box.append(b);
+      }
+    };
+    const index = indexNotes();
+    const cited = [...linksOf(current.body).values()]
+      .map((name) => linkedNote(name, current, index))
+      .filter((n) => n && n.id !== current.id);
+    const citing = data.notes.filter(
+      (n) =>
+        n.id !== current.id &&
+        n.body.includes("[[") &&
+        [...linksOf(n.body).values()].some(
+          (name) => linkedNote(name, n, index)?.id === current.id,
+        ),
+    );
+    row("Cite", [...new Set(cited)]);
+    row("Citée par", citing);
+    propose(box, index);
+  }
+  box.hidden = !box.childNodes.length;
+}
+// Links worth adding, found on this Mac by comparing the words of the notes.
+let ideas: { id: string; list: import("./search").Related[] } = {
+    id: "",
+    list: [],
+  },
+  ideaTimer: ReturnType<typeof setTimeout>;
+const pair = (a: string, b: string) => [leaf(a), leaf(b)].sort().join(" ");
+function declined(): string[] {
+  try {
+    return JSON.parse(localStorage.noLink || "[]");
+  } catch {
+    return [];
+  }
+}
+function suggest() {
+  clearTimeout(ideaTimer);
+  ideaTimer = setTimeout(async () => {
+    const id = current?.id;
+    const list = id && prefs?.links ? await api.related(id).catch((): import("./search").Related[] => []) : [];
+    if (id !== current?.id) return;
+    ideas = { id, list };
+    showLinks();
+  }, 500);
+}
+function propose(box: HTMLElement, index: NoteIndex) {
+  if (ideas.id !== current.id) return;
+  const no = declined();
+  const cited = [...linksOf(editor.getValue()).values()].map(
+    (name) => linkedNote(name, current, index)?.id,
+  );
+  const list = ideas.list.filter(
+    (n) =>
+      !no.includes(pair(n.id, current.id)) &&
+      !cited.includes(n.id) &&
+      data.notes.some((x) => x.id === n.id && titleOf(x) === n.title),
+  );
+  if (!list.length) return;
+  box.append(node("span", "À relier ?"));
+  for (const n of list) {
+    const group = node("span", "", "idea"),
+      add = button(
+        n.mention
+          ? "« " + n.title + " » est cité dans le texte : en faire un lien"
+          : "Ajouter un lien vers « " + n.title + " »",
+        "plus",
+        () => linkIdea(n),
+      ),
+      no = button("Ne plus proposer « " + n.title + " »", null, () => {
+        localStorage.noLink = JSON.stringify(
+          [...declined(), pair(n.id, current.id)].slice(-2000),
+        );
+        showLinks();
+      });
+    add.append(n.title);
+    no.append("×");
+    group.append(add, no);
+    box.append(group);
+  }
+}
+function linkIdea(n: import("./search").Related) {
+  if (editor.getOption("readOnly")) return;
+  tables.finish();
+  const value = editor.getValue(),
+    title = linkName(n.title);
+  // Neither code nor an existing link is touched.
+  const spare = value.replace(
+    new RegExp(codeSource() + "|" + /\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/.source, "gm"),
+    (part) => part.replace(/[^\n]/g, "\0"),
+  );
+  const at = n.mention
+    ? [
+        ...spare.matchAll(
+          new RegExp(n.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"),
+        ),
+      ].find(
+        (m) =>
+          !/[\p{L}\p{N}]/u.test(
+            (spare[m.index - 1] || "") + (spare[m.index + m[0].length] || ""),
+          ),
+      )
+    : undefined;
+  const put = (text: string, from: number, to: number) =>
+    editor.replaceRange(
+      text,
+      editor.posFromIndex(from),
+      editor.posFromIndex(to),
+      "+link",
+    );
+  if (at) {
+    const line = editor.getLine(editor.posFromIndex(at.index).line);
+    // A bar would add a column to a table.
+    const same = linkKey(at[0]) === linkKey(title) && at[0] === title;
+    put(
+      "[[" + title + (same || line.trim().startsWith("|") ? "" : "|" + at[0]) + "]]",
+      at.index,
+      at.index + at[0].length,
+    );
+  } else {
+    const also = /^Voir aussi : .*\]\]$/m.exec(value);
+    // Tags often close a note: the link goes before them.
+    const tags = /(?:^|\n)\s*(?:#[^\s#]+[ \t]*)+\s*$/.exec(value);
+    const end = value.slice(0, tags ? tags.index : undefined).trimEnd().length;
+    if (also) {
+      const last = also.index + also[0].length;
+      put(", [[" + title + "]]", last, last);
+    } else
+      put(
+        (end ? "\n\n" : "") + "Voir aussi : [[" + title + "]]" + (tags && !end ? "\n\n" : ""),
+        end,
+        end,
+      );
+  }
+  if ($("#body").hidden) mode(true);
+  showLinks();
+}
+// Renaming a note keeps the links that point to it.
+let titleBefore = "";
+titleInput.addEventListener("focus", () => {
+  titleBefore = titleInput.value;
+});
+titleInput.addEventListener("change", () => {
+  const before = titleBefore,
+    after = titleInput.value,
+    id = current?.id;
+  titleBefore = after;
+  if (!id || !linkKey(before) || !linkKey(after)) return;
+  if (linkKey(before) === linkKey(after)) return;
+  job(async () => {
+    await flush();
+    // Another note still has this title: the links may be about that one.
+    if (linkedNote(before)) return;
+    let count = 0;
+    const index = indexNotes();
+    for (const n of data.notes) {
+      // The title of a locked note must not reach a synchronized one.
+      if (n.id === current?.id || (localRoot(id) && !localRoot(n.id))) continue;
+      const body = renameLinks(
+        n.body,
+        before,
+        after,
+        (name) => !!linkedNote(name, n, index),
+      );
+      if (body === n.body) continue;
+      await api.save({ ...n, body });
+      count++;
+    }
+    if (!count) return;
+    data = await api.list();
+    refresh();
+    schedule();
+    $("#saved").textContent =
+      count > 1 ? count + " notes liées mises à jour" : "1 note liée mise à jour";
+  });
+});
+const links = attachLinks(editor, {
+  titles: () =>
+    data.notes
+      .filter(
+        (n) =>
+          n.id !== current?.id &&
+          linkName(titleOf(n)) &&
+          titleOf(n) !== "Sans titre" &&
+          // Same reason: a synchronized note does not name a locked one.
+          (localRoot(current?.id) || !localRoot(n.id)),
+      )
+      .sort((a, b) => b.date - a.date)
+      .map((n) => ({
+        id: n.id,
+        title: titleOf(n),
+        folder: parentOf(n.id),
+        body: n.body,
+      })),
+  own: () => tables.value(),
+  open: followLink,
+  mark: (target, block, id) =>
+    job(async () => {
+      await flush();
+      const n = data.notes.find((x) => x.id === target.id);
+      if (n?.body !== target.body)
+        throw Error(
+          "Cette note vient de changer. Choisis de nouveau le paragraphe à lier.",
+        );
+      await api.save({ ...n, body: markBlock(n.body, block.end, id) });
+      data = await api.list();
+      refresh();
+      schedule();
+    }),
+});
+const openGraph = setupGraph({
+  open: openNote,
+  data: (tags) => {
+    const index = indexNotes(),
+      nodes: GraphNode[] = data.notes.map((n) => ({
+        id: n.id,
+        title: titleOf(n),
+        tag: "",
+        current: n.id === current?.id,
+      })),
+      at = new Map(nodes.map((n, i) => [n.id, i])),
+      edges = new Map<string, [number, number]>();
+    const join = (a: number, b: number) => {
+      if (a !== b) edges.set(Math.min(a, b) + "-" + Math.max(a, b), [a, b]);
+    };
+    data.notes.forEach((n, i) => {
+      if (n.body.includes("[["))
+        for (const name of linksOf(n.body).values()) {
+          const to = linkedNote(name, n, index);
+          if (to) join(i, at.get(to.id));
+        }
+      if (tags)
+        for (const tag of tagsOf(n.body)) {
+          const id = "#" + tag;
+          if (!at.has(id)) {
+            at.set(id, nodes.length);
+            nodes.push({ id, title: id, tag, current: false });
+          }
+          join(i, at.get(id));
+        }
+    });
+    return { nodes, edges: [...edges.values()] };
+  },
+  tag: (tag) => filter("hash", tag),
+  ready: () => job(flush),
+});
+$("#addLink").onclick = links.insert;
+const openHistory = setupHistory({
+  api,
+  run: job,
+  connected: () => !!data.url,
+  current: async () => {
+    await flush();
+    return current;
+  },
+  restored: async (n, kept) => {
+    data = await api.list();
+    select(data.notes.find((x) => x.id === n.id));
+    schedule();
+    $("#saved").textContent = kept
+      ? "Version restaurée · le texte remplacé est dans la Corbeille"
+      : "Version restaurée";
+  },
+});
+$("#openHistory").onclick = openHistory;
+const openTrash = setupTrash({
+  api,
+  render: renderMarkdown,
+  title: (body) => titleOf({ body } as NoteRecord),
+  run: job,
+  restored: async (ids, locked) => {
+    await flush();
+    data = await api.list();
+    scope = "notes";
+    pathFilter = "";
+    $("#query").value = "";
+    select(data.notes.find((n) => n.id === ids[0]));
+    schedule();
+    $("#saved").textContent =
+      ids.length > 1 ? ids.length + " notes restaurées" : "Note restaurée";
+    if (locked)
+      warn(
+        "Plume ne connaissait ni le dossier ni le réglage GitHub d’origine de " +
+          (locked > 1 ? locked + " notes" : "cette note") +
+          ". Par prudence, le cadenas est fermé : rien ne part sur GitHub.",
+      );
+  },
+  emptied: async () => {
+    await flush();
+    data = await api.list();
+    refresh();
+  },
+});
 let sourceSuffix = "";
 let heading = false,
   eol = "\n",
@@ -512,6 +1045,7 @@ function refresh() {
       return b;
     }),
   );
+  showLinks();
   $("#intro").textContent = data.notes.length
     ? "Crée une note ou change de sélection."
     : "Commence une note ou retrouve ton carnet GitHub.";
@@ -530,6 +1064,7 @@ function refresh() {
             minute: "2-digit",
           });
   $("#recover").hidden = !!data.url;
+  ai.update();
 }
 function indentText(cm: Editor) {
   if (
@@ -545,6 +1080,7 @@ function renderMarkdown(
   container: HTMLElement,
   markdown: string,
   missing?: () => void,
+  dark = document.body.classList.contains("dark"),
 ) {
   const renderer = new marked.Renderer();
   renderer.image = ({ href, text }) => {
@@ -580,8 +1116,58 @@ function renderMarkdown(
       td.replaceChildren(box);
     }
   }
-  return Promise.all(
-    [...container.querySelectorAll<HTMLElement>("span[data-photo]")].map(
+  const noteLinks = [
+    ...container.querySelectorAll<HTMLElement>("[data-link]"),
+  ];
+  const index = noteLinks.length ? indexNotes() : null;
+  for (const link of noteLinks) {
+    const { link: name, named } = link.dataset;
+    const part = linkedPart(name, current, index);
+    // "Title#^id" reads better as "Title ¶", "Title#Heading" as "Title › Heading".
+    if (named === undefined && part?.anchor)
+      link.textContent =
+        (name.startsWith("#") ? "" : titleOf(part.note) + " ") +
+        (part.anchor.startsWith("^")
+          ? "¶"
+          : (name.startsWith("#") ? "" : "› ") + part.anchor);
+  }
+  // Only the note being read has live links, not the previews in dialogs.
+  if (container === $("article"))
+    for (const link of noteLinks) {
+      const { link: name } = link.dataset;
+      const part = linkedPart(name, current, index);
+      link.classList.toggle(
+        "missing",
+        !part ||
+          (!!part.anchor &&
+            !findAnchor(
+              part.note.id === current?.id ? markdown : part.note.body,
+              part.anchor,
+            )),
+      );
+      link.role = "link";
+      link.tabIndex = 0;
+      link.onclick = () => followLink(name);
+      link.onkeydown = (e) => {
+        if (e.key === "Enter") followLink(name);
+      };
+    }
+  const drawings = [
+    ...container.querySelectorAll<HTMLElement>("pre > code.language-mermaid"),
+  ].map(async (code) => {
+    try {
+      const img = node("img", "", "diagram");
+      img.alt = "Schéma";
+      img.src = await diagramURL(code.textContent, dark);
+      if (img.decode) await img.decode();
+      code.parentElement.replaceWith(img);
+    } catch {
+      // An invalid diagram stays readable as source code.
+    }
+  });
+  return Promise.all([
+    ...drawings,
+    ...[...container.querySelectorAll<HTMLElement>("span[data-photo]")].map(
       async (slot) => {
         const img = node("img");
         img.alt = slot.textContent;
@@ -598,12 +1184,17 @@ function renderMarkdown(
         }
       },
     ),
-  );
+  ]);
 }
+const diagrams = attachDiagrams(editor, () =>
+  document.body.classList.contains("dark"),
+);
+$("#addDiagram").onclick = diagrams.insert;
 const pictures = new Map();
 let pictureTimer: ReturnType<typeof setTimeout>;
 function updatePictures() {
   clearTimeout(pictureTimer);
+  diagrams.update();
   const keep = new Set();
   editor.operation(() => {
     editor.eachLine((line) => {
@@ -734,9 +1325,14 @@ $("#pdf").onclick = async () => {
     });
     const staging = document.createElement("section");
     await Promise.race([
-      renderMarkdown(staging, snapshot, () => {
-        missing = true;
-      }),
+      renderMarkdown(
+        staging,
+        snapshot,
+        () => {
+          missing = true;
+        },
+        false,
+      ),
       timeout,
     ]);
     page.replaceChildren(...staging.childNodes);
@@ -761,6 +1357,8 @@ $("#pdf").onclick = async () => {
 function mode(preview: boolean) {
   if (preview) tables.finish();
   $("#addTable").hidden = preview;
+  $("#addDiagram").hidden = preview;
+  $("#addLink").hidden = preview;
   $("#tableSource").disabled = preview;
   $("#image").hidden = preview;
   $("#body").hidden = preview;
@@ -818,6 +1416,7 @@ function select(n: import("./models").Note | undefined) {
   mode(false);
   stats();
   refresh();
+  suggest();
 }
 function schedule() {
   clearTimeout(auto);
@@ -841,6 +1440,7 @@ async function flush() {
     if (!dirty) $("#saved").textContent = "Enregistré en local";
     refresh();
     schedule();
+    suggest();
   }
 }
 function changed() {
@@ -866,6 +1466,15 @@ $("#theme").onclick = () => {
   const dark = !document.body.classList.contains("dark");
   theme(dark);
   localStorage.theme = dark ? "dark" : "light";
+  diagrams.update();
+  const article = $("article");
+  if (!article.hidden && current) {
+    const top = article.scrollTop;
+    renderMarkdown(article, editor.getValue()).then(
+      () => (article.scrollTop = top),
+      (e) => warn(e.message),
+    );
+  }
 };
 function focusMode(enabled: boolean) {
   document.body.classList.toggle("focus", enabled);
@@ -1029,9 +1638,10 @@ $("#del").onclick = () =>
     if (
       !current ||
       !confirm(
-        localRoot(current.id)
-          ? "Déplacer cette note dans la corbeille locale ? La copie GitHub éventuelle restera intacte."
-          : "Déplacer cette note dans la corbeille locale et la supprimer du dépôt à la prochaine synchronisation ?",
+        "Mettre cette note à la Corbeille ?" +
+          (data.url && !localRoot(current.id)
+            ? " Elle quittera aussi GitHub à la prochaine synchronisation."
+            : ""),
       )
     )
       return;
@@ -1141,6 +1751,14 @@ document.addEventListener("keydown", (e) => {
       $("#query").focus();
     },
     f: () => $("#focus").click(),
+    j: () => ai.toggle(),
+    g: () => openGraph(),
+    d: () => {
+      if (!$("#dictate").hidden) dictate();
+    },
+    backspace: () => {
+      if (current) $("#del").click();
+    },
     s: () =>
       job(async () => {
         await flush();
@@ -1151,7 +1769,16 @@ document.addEventListener("keydown", (e) => {
       e.shiftKey ? $("#openImport").click() : $('[data-md="*"]').click(),
   };
   const key = e.key.toLowerCase();
-  if (key === "f" && !e.shiftKey) return;
+  if (["f", "g", "d"].includes(key) && !e.shiftKey) return;
+  // In a text field, ⌘ ⌫ keeps its macOS meaning: erase to the line start.
+  if (
+    key === "backspace" &&
+    (e.repeat ||
+      e.shiftKey ||
+      e.altKey ||
+      document.activeElement?.closest("input, textarea, select, .CodeMirror"))
+  )
+    return;
   if (["b", "i"].includes(key) && !e.shiftKey && !editor.hasFocus()) return;
   if (commands[key]) {
     e.preventDefault();
@@ -1229,6 +1856,7 @@ api.onClose(() =>
     } else api.close();
   }),
 );
+preferences.load();
 job(async () => {
   data = await api.list();
   select(

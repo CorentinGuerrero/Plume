@@ -107,7 +107,6 @@ test("arborescence et déplacements sur deux machines", async (t) => {
     rev: n.rev,
     target: "Équipe/Projet A",
   });
-  assert.throws(() => a.organize({ action: "delete", source: "Équipe" }));
   await a.sync(url);
   const first = await b.sync(url);
   assert.equal(first.notes[0].id, "Équipe/Projet A/" + n.id);
