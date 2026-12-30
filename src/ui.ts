@@ -1839,6 +1839,62 @@ setupImports({
       );
   },
 });
+// A quick capture for the note being edited is added by the editor itself:
+// written behind its back, it would clash with the text being typed.
+api.onCaptureOffer?.(({ token, id, text }) => {
+  const answer = (step: string) => api.captureAnswer({ token, step });
+  if (current?.id !== id) {
+    answer("skip");
+    return;
+  }
+  job(async () => {
+    await flush();
+    if (current?.id !== id) {
+      await answer("skip");
+      return;
+    }
+    if (!(await answer("claim"))) return;
+    try {
+      tables.finish();
+      const at = editor.getCursor(),
+        value = editor.getValue(),
+        kept = value.trimEnd().length;
+      editor.replaceRange(
+        (kept ? "\n\n" : "") + text + "\n",
+        editor.posFromIndex(kept),
+        editor.posFromIndex(value.length),
+        "+capture",
+      );
+      // Only when writing at the very end: elsewhere nothing has moved.
+      const now = editor.getCursor();
+      if (now.line !== at.line || now.ch !== at.ch) editor.setCursor(at);
+      if (!$("article").hidden) {
+        const top = $("article").scrollTop;
+        await renderMarkdown($("article"), editor.getValue());
+        $("article").scrollTop = top;
+      }
+      await flush();
+      await answer("done");
+    } catch (e) {
+      await answer("failed");
+      throw e;
+    }
+  });
+});
+api.onCaptured?.(({ error }) =>
+  job(async () => {
+    if (error) {
+      warn(error);
+      return;
+    }
+    data = await api.list();
+    const n = data.notes.find((x) => x.id === current?.id);
+    if (!dirty && n && n.rev !== current.rev) select(n);
+    else if (!current && data.notes.length) select(visible()[0]);
+    else refresh();
+    schedule();
+  }),
+);
 api.onClose(() =>
   job(async () => {
     await flush();

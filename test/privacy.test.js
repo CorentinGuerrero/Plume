@@ -73,6 +73,7 @@ test("envoi · l’aperçu correspond à ce qui part, la réponse retrouve ses v
     find: (name) => (name === "claude" ? file : undefined),
     ollama: "http://127.0.0.1:9",
     settings: () => settings,
+    apple: { ready: async () => false },
     names: async () => ["Karim Benali"],
     notes: () => [
       { id: "a.md", body: "# Karim Benali\n\nkarim@exemple.fr attend", private: false },

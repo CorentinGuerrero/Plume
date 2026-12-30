@@ -58,3 +58,57 @@ export async function transcribe(wav: Uint8Array, tool = file) {
     fs.rmSync(audio, { force: true });
   }
 }
+
+// Apple Intelligence, when this Mac has it and the user turned it on.
+export async function hasAppleModel(tool = file) {
+  if (!hasHelper(tool)) return false;
+  try {
+    return JSON.parse(await call(tool, ["model"], "", 5000)).state === "ready";
+  } catch {
+    return false;
+  }
+}
+const refusals: Record<string, string> = {
+  long: "Texte trop long pour Apple Intelligence. Sélectionne un passage plus court ou choisis un autre modèle.",
+  refused: "Apple Intelligence a refusé ce texte. Essaie un autre modèle.",
+  language: "Apple Intelligence ne gère pas la langue de ce texte. Essaie un autre modèle.",
+};
+export function writeWithApple(
+  request: { system: string; prompt: string; warmth: number; most?: number },
+  signal: AbortSignal,
+  emit: (text: string) => void,
+  tool = file,
+) {
+  return new Promise<{ text: string; cut: boolean }>((resolve, reject) => {
+    const child = spawn(tool, ["write"], { signal });
+    let rest = "",
+      errors = "",
+      result: { text: string; cut: boolean },
+      problem = "";
+    const read = (line: string) => {
+      if (!line.trim()) return;
+      const part = JSON.parse(line);
+      if (part.text) emit(part.text);
+      if (part.error) problem = refusals[part.error] || "Apple Intelligence : " + part.error;
+      if (part.done) result = { text: part.all, cut: part.done === "length" };
+    };
+    child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
+      const lines = (rest + chunk).split("\n");
+      rest = lines.pop();
+      try {
+        lines.forEach(read);
+      } catch {
+        child.kill();
+      }
+    });
+    child.stderr.setEncoding("utf8").on("data", (s) => (errors += s));
+    child.stdin.on("error", () => {});
+    child.once("error", reject);
+    child.once("close", () =>
+      result && !problem
+        ? resolve(result)
+        : reject(Error(problem || errors.trim() || "Réponse interrompue. Réessaie.")),
+    );
+    child.stdin.end(JSON.stringify(request));
+  });
+}

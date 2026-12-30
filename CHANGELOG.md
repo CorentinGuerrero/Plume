@@ -1,5 +1,11 @@
 # Historique de Plume
 
+## À venir
+
+- Apple Intelligence comme moteur d’IA, sur ce Mac, sans compte ni installation (macOS 26 ou plus récent, Mac compatible). Utilisable avec les notes à cadenas et pour mettre en forme une dictée.
+- Capture rapide : ⌃ ⌥ Espace ouvre une petite barre depuis n’importe quelle app. Le texte, tapé ou dicté, rejoint la note du jour ou une nouvelle note. Raccourci, destination et nettoyage se règlent.
+- Fermer la fenêtre garde Plume dans la barre des menus lorsque la capture rapide est active. ⌘ Q quitte.
+
 ## 1.2.0
 
 - Assistant IA avec Claude Code, Codex, Copilot et Ollama, avec choix du modèle : relire, enrichir, résumer, proposer un titre et des étiquettes, écrire une note. Chaque proposition se relit avant d’être appliquée.

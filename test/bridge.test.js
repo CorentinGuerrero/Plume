@@ -11,6 +11,9 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
   const filePath = path.join(root, "export.pdf");
   const handlers = new Map();
   let bridge, window;
+  const sent = [],
+    keys = new Set(),
+    trays = new Set();
   const mainFrame = {};
   const app = Object.assign(new EventEmitter(), {
     setName() {},
@@ -19,6 +22,9 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
     getPath: () => root,
     getVersion: () => "1.0.0",
     dock: { setIcon() {} },
+    getLoginItemSettings: () => ({ openAtLogin: false, wasOpenedAtLogin: false }),
+    setLoginItemSettings() {},
+    quit() {},
   });
   const electron = {
     app,
@@ -29,6 +35,8 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
         this.options = options;
         this.webContents = Object.assign(new EventEmitter(), {
           mainFrame,
+          isCrashed: () => false,
+          send: (...args) => sent.push(args),
           setWindowOpenHandler() {},
           printToPDF: async (options) => {
             assert.equal(options.pageSize, "A4");
@@ -36,13 +44,40 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
           },
         });
       }
+      isFullScreen = () => false;
+      isDestroyed = () => false;
+      hide() {
+        this.hidden = true;
+      }
+      close() {
+        let stopped = false;
+        this.emit("close", { preventDefault: () => (stopped = true) });
+        this.closed = !stopped;
+      }
       loadFile(file) {
         assert(fs.existsSync(file));
       }
     },
+    globalShortcut: {
+      register: (key) => key !== "Alt+Space" && !!keys.add(key),
+      unregister: (key) => keys.delete(key),
+      unregisterAll() {},
+    },
+    nativeImage: { createFromPath: (file) => (assert(fs.existsSync(file)), { setTemplateImage() {} }) },
+    screen: {},
+    Tray: class {
+      constructor() {
+        trays.add(this);
+      }
+      setToolTip() {}
+      setContextMenu() {}
+      destroy() {
+        trays.delete(this);
+      }
+    },
     Menu: { setApplicationMenu() {}, buildFromTemplate() {} },
     dialog: { showSaveDialog: async () => ({ canceled: false, filePath }) },
-    ipcMain: { handle: (name, fn) => handlers.set(name, fn), on() {} },
+    ipcMain: { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => handlers.set("on:" + name, fn) },
     ipcRenderer: {
       invoke: async (key, arg) =>
         handlers.get(key)({ senderFrame: mainFrame }, arg),
@@ -71,11 +106,42 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
   require("../build/main");
   await new Promise((resolve) => setImmediate(resolve));
   require(window.options.webPreferences.preload);
-  for (const name of handlers.keys())
+  // The capture window has its own bridge.
+  for (const name of [...handlers.keys()].filter((n) => !n.includes(":")))
     assert.equal(typeof bridge[name], "function", name);
   const id = await bridge.choosePDF("Export");
   assert.notEqual(id, filePath);
   assert.throws(() => handlers.get("pdf")({ senderFrame: {} }, id), /refusé/);
   assert.equal(await bridge.pdf(id), true);
   assert(fs.existsSync(filePath));
+
+  // The capture handlers are closed to the main window.
+  for (const name of handlers.keys())
+    if (name.startsWith("capture:"))
+      assert.throws(() => handlers.get(name)({ senderFrame: mainFrame }, {}), /refusé/);
+  assert.deepEqual([...keys], ["Control+Alt+Space"]);
+  assert.equal(trays.size, 1);
+  let state = await bridge.saveSettings({ captureKey: "Alt+Space" });
+  assert.equal(state.captureTaken, true);
+  assert.equal(keys.size, 0);
+  state = await bridge.saveSettings({ captureKey: "Control+Alt+N" });
+  assert.equal(state.captureTaken, false);
+
+  // Closing keeps Plume ready. Without the capture, or when leaving, it ends.
+  if (process.platform === "darwin") {
+    window.close();
+    assert.equal(window.hidden, true);
+    assert(!sent.some(([name]) => name === "flush"));
+  }
+  await bridge.saveSettings({ capture: false });
+  assert.equal(keys.size + trays.size, 0);
+  window.close();
+  assert.equal(sent.filter(([name]) => name === "flush").length, 1);
+  await bridge.saveSettings({ capture: true });
+  app.emit("before-quit");
+  window.close();
+  assert.equal(sent.filter(([name]) => name === "flush").length, 2);
+  handlers.get("on:ready-close")();
+  assert.equal(window.closed, true);
+  assert.equal(trays.size, 0);
 });

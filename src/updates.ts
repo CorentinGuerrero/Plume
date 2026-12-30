@@ -48,9 +48,11 @@ async function available(current: string, arch: string, request = fetch) {
 function setupUpdates(
   { app, dialog, Menu, shell, autoUpdater }: typeof import("electron"),
   win: Electron.BrowserWindow,
+  openMain: () => void,
 ) {
   const current = app.getVersion();
   let running = false,
+    late = false,
     pending = false,
     seen = "";
   const show = (options: Electron.MessageBoxOptions) =>
@@ -90,6 +92,12 @@ function setupUpdates(
   }
   async function check(manual: boolean) {
     if (running || pending || win.isDestroyed()) return;
+    if (manual) openMain();
+    // Nobody asked: wait for the window rather than bring it back.
+    else if (!win.isVisible()) {
+      late = true;
+      return;
+    }
     running = true;
     try {
       const next = await available(current, process.arch);
@@ -141,7 +149,9 @@ function setupUpdates(
               label: "Réglages…",
               accelerator: "Command+,",
               click: () => {
-                if (!win.isDestroyed()) win.webContents.send("settings");
+                if (win.isDestroyed()) return;
+                openMain();
+                win.webContents.send("settings");
               },
             },
             { type: "separator" },
@@ -161,6 +171,10 @@ function setupUpdates(
       ]),
     );
   if (app.isPackaged) {
+    win.on("show", () => {
+      if (late) check(false);
+      late = false;
+    });
     const first = setTimeout(() => check(false), 30000);
     const loop = setInterval(() => check(false), 24 * 60 * 60 * 1000);
     win.once("closed", () => {

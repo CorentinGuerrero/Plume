@@ -84,6 +84,7 @@ type Control<Id extends string> = Id extends
           | "graphNear"
           | "graphTags"
           | "dictLocal"
+          | "prefLogin"
           | "title"
           | "imageFile"
           | "repoFilter"
@@ -115,6 +116,7 @@ declare const marked: typeof import("marked").marked;
 declare const DOMPurify: typeof import("dompurify");
 interface Window {
   plume: import("./preload").Bridge;
+  capture: import("./capture-preload").CaptureBridge;
   mermaid?: {
     initialize(config: Record<string, unknown>): void;
     render(

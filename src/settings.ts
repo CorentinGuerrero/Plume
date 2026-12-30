@@ -19,6 +19,11 @@ export interface Settings {
   links: boolean;
   // Read access for Claude Code and Codex.
   mcp: boolean;
+  // The small window that opens over any app.
+  capture: boolean;
+  captureKey: string;
+  captureTo: "day" | "note";
+  captureClean: boolean;
 }
 export const defaults: Settings = {
   online: true,
@@ -34,10 +39,21 @@ export const defaults: Settings = {
   dictation: true,
   links: true,
   mcp: false,
+  capture: true,
+  captureKey: "Control+Alt+Space",
+  captureTo: "day",
+  captureClean: true,
 };
 const choices: Partial<Record<keyof Settings, string[]>> = {
   confirm: ["always", "masked", "never"],
   budget: ["small", "medium", "large"],
+  captureKey: [
+    "Control+Alt+Space",
+    "Alt+Space",
+    "Control+Alt+N",
+    "Command+Shift+Space",
+  ],
+  captureTo: ["day", "note"],
 };
 // Characters. A token is worth about three of them in French.
 export const budgets = { small: 18000, medium: 36000, large: 60000 };
