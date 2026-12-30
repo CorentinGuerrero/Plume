@@ -1,6 +1,6 @@
 # Historique de Plume
 
-## À venir
+## 1.3.0
 
 - Apple Intelligence comme moteur d’IA, sur ce Mac, sans compte ni installation (macOS 26 ou plus récent, Mac compatible). Utilisable avec les notes à cadenas et pour mettre en forme une dictée.
 - Capture rapide : ⌃ ⌥ Espace ouvre une petite barre depuis n’importe quelle app. Le texte, tapé ou dicté, rejoint la note du jour ou une nouvelle note. Raccourci, destination et nettoyage se règlent.
