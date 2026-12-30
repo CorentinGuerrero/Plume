@@ -2,6 +2,7 @@
 
 ## 1.3.0
 
+- Version pour les Mac Intel, avec macOS 12 ou plus récent. Apple Intelligence n’y est pas disponible.
 - Apple Intelligence comme moteur d’IA, sur ce Mac, sans compte ni installation (macOS 26 ou plus récent, Mac compatible). Utilisable avec les notes à cadenas et pour mettre en forme une dictée.
 - Capture rapide : ⌃ ⌥ Espace ouvre une petite barre depuis n’importe quelle app. Le texte, tapé ou dicté, rejoint la note du jour ou une nouvelle note. Raccourci, destination et nettoyage se règlent.
 - Fermer la fenêtre garde Plume dans la barre des menus lorsque la capture rapide est active. ⌘ Q quitte.

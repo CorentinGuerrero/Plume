@@ -3,10 +3,11 @@ const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
 const root = path.resolve(__dirname, "..");
 const electron = require("electron");
+const { arch, native, dist, electronApp } = require("./arch.cjs");
 const product = "Plume";
 const version = require("../package.json").version;
 const identifier = "com.plume.notes";
-const output = path.join(root, "dist", product + ".app");
+const output = path.join(dist, product + ".app");
 const run = (tool, ...args) => execFileSync(tool, args, { stdio: "inherit" });
 
 function brand(bundle, suffix, id) {
@@ -47,8 +48,9 @@ function isRunning() {
 
 // Names and dictation rely on macOS. Without the Xcode tools, Plume still
 // builds and simply leaves these two functions out.
+const tool = path.join(root, "build/mac-helper" + (native ? "" : "-" + arch));
 function helper() {
-  const file = path.join(root, "build/mac-helper"),
+  const file = tool,
     source = path.join(root, "scripts/helper.swift");
   if (
     fs.existsSync(file) &&
@@ -56,7 +58,18 @@ function helper() {
   )
     return;
   try {
-    run("swiftc", "-O", "-target", process.arch.replace("x64", "x86_64") + "-apple-macos12", source, "-o", file);
+    run(
+      "swiftc",
+      "-O",
+      "-target",
+      arch.replace("x64", "x86_64") + "-apple-macos12",
+      // The Xcode tools have no Intel copy of this library. It only fixes
+      // concurrency on older systems, where the helper does not use it.
+      ...(arch === "x64" ? ["-runtime-compatibility-version", "none"] : []),
+      source,
+      "-o",
+      file,
+    );
   } catch {
     fs.rmSync(file, { force: true });
     console.warn("Dictée et détection des noms absentes : swiftc (macOS 26) est requis.");
@@ -68,14 +81,13 @@ function build() {
     process.exit(1);
   }
   helper();
-  const dist = path.dirname(output);
   fs.mkdirSync(dist, { recursive: true });
   const temp = fs.mkdtempSync(path.join(dist, ".build-"));
   const app = path.join(temp, "Plume.app");
   const contents = path.join(app, "Contents");
   const resources = path.join(contents, "Resources");
   try {
-    run("ditto", path.resolve(electron, "../../.."), app);
+    run("ditto", electronApp(), app);
     brand(app, "", identifier);
     for (const type of ["", "Renderer", "GPU", "Plugin"]) {
       const suffix = " Helper" + (type ? " (" + type + ")" : "");
@@ -119,9 +131,6 @@ function build() {
         .readdirSync(path.join(root, "src"))
         .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
         .map((name) => "build/" + name.slice(0, -3) + ".js"),
-      ...(fs.existsSync(path.join(root, "build/mac-helper"))
-        ? ["build/mac-helper"]
-        : []),
       "style.css",
       "index.html",
       "capture.html",
@@ -141,6 +150,8 @@ function build() {
           file.endsWith("/mermaid.min.js"),
       });
     }
+    if (fs.existsSync(tool))
+      fs.copyFileSync(tool, path.join(dest, "build/mac-helper"));
     const identity = process.env.PLUME_SIGN_IDENTITY;
     if (identity) {
       if (!identity.startsWith("Developer ID Application: "))
@@ -177,8 +188,8 @@ function build() {
         }
       };
       signNested(frameworks);
-      const tool = path.join(dest, "build/mac-helper");
-      if (fs.existsSync(tool)) sign(tool);
+      const inside = path.join(dest, "build/mac-helper");
+      if (fs.existsSync(inside)) sign(inside);
       sign(app, true);
     } else run("codesign", "--force", "--deep", "--sign", "-", app);
     run("codesign", "--verify", "--deep", "--strict", app);
