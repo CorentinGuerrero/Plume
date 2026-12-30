@@ -66,20 +66,44 @@ try {
     "--strict",
     path.join(source, "Plume.app"),
   );
-  const tmp = path.join(stage, "Plume.dmg");
   const output = path.join(stage, name);
+  // makehybrid adds Finder metadata to every file and breaks the signature.
   run(
     "hdiutil",
-    "makehybrid",
-    "-hfs",
-    "-hfs-volume-name",
-    "Plume",
-    "-o",
-    tmp,
+    "create",
+    "-srcfolder",
     source,
+    "-volname",
+    "Plume",
+    "-fs",
+    "HFS+",
+    "-format",
+    "UDZO",
+    output,
   );
-  run("hdiutil", "convert", tmp, "-format", "UDZO", "-o", output);
   run("hdiutil", "verify", output);
+  const mount = path.join(stage, "mount");
+  fs.mkdirSync(mount);
+  run(
+    "hdiutil",
+    "attach",
+    "-nobrowse",
+    "-readonly",
+    "-mountpoint",
+    mount,
+    output,
+  );
+  try {
+    run(
+      "codesign",
+      "--verify",
+      "--deep",
+      "--strict",
+      path.join(mount, "Plume.app"),
+    );
+  } finally {
+    run("hdiutil", "detach", "-force", mount);
+  }
   const sum = createHash("sha256")
     .update(fs.readFileSync(output))
     .digest("hex");
