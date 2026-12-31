@@ -21,7 +21,10 @@ async function open() {
   for (let i = 0; !page && i < 50; i++, await pause(100))
     page = app.windows().find((w) => w.url().includes("index.html"));
   page.setDefaultTimeout(8000);
-  await page.waitForSelector("#create");
+  // The page shows before its scripts run: wait for what they draw.
+  await page.waitForLoadState("load");
+  await page.waitForSelector("#create svg");
+  await pause(500);
   return { app, page };
 }
 const notes = () => {
@@ -34,7 +37,7 @@ const notes = () => {
 async function main() {
   let { app, page } = await open();
   await page.keyboard.press("Control+n");
-  await pause(500);
+  await page.waitForFunction(() => document.activeElement?.id === "title");
   await page.keyboard.type("Première note\nÉcrite sur Windows, avec des accents : été, œuvre.");
   await pause(1500);
   await page.screenshot({ path: path.join(shots, "1-note.png") });
