@@ -183,6 +183,25 @@
             placeholder="Sans titre"
             aria-label="Titre de la note"
           />
+          <div id="front" hidden>
+            <div>
+              <button id="frontLink" data-icon="link"><span></span></button
+              ><button
+                id="frontToggle"
+                aria-expanded="false"
+                aria-controls="frontText"
+              >
+                <span id="frontInfo"></span><i data-icon="right"></i>
+              </button>
+            </div>
+            <textarea
+              id="frontText"
+              aria-label="Entête du fichier"
+              spellcheck="false"
+              hidden
+            ></textarea>
+            <p id="frontError" role="status" hidden></p>
+          </div>
           <div class="tools">
             <button data-md="## " title="Sous-titre">H₂</button
             ><button data-md="**" title="Gras"><b>G</b></button
@@ -753,6 +772,7 @@
       <p role="status" id="graphState" class="paneState"></p>
     </dialog>
     <script src="node_modules/@mozilla/readability/Readability.js"></script>
+    <script src="build/front.js"></script>
     <script src="build/importer.js"></script>
     <script src="build/icons.js"></script>
     <script src="build/github-ui.js"></script>

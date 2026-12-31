@@ -32,6 +32,8 @@ type Control<Id extends string> = Id extends
   | "start"
   | "recover"
   | "openSource"
+  | "frontLink"
+  | "frontToggle"
   | "refreshSource"
   | "tag"
   | "addTable"
@@ -101,7 +103,7 @@ type Control<Id extends string> = Id extends
         ? HTMLElementTagNameMap["dialog"]
         : Id extends "aiProvider" | "aiEngine" | "dictEngine" | "destination" | "importList" | "importDest"
           ? HTMLElementTagNameMap["select"]
-          : Id extends "aiAsk" | "prefWords" | "dictText"
+          : Id extends "aiAsk" | "prefWords" | "dictText" | "frontText"
             ? HTMLElementTagNameMap["textarea"]
             : Id extends "dictLevel"
               ? HTMLMeterElement

@@ -1021,6 +1021,69 @@ article img {
 #noteSource #openSource:hover {
   color: var(--accent);
 }
+#front {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#front > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#front button {
+  gap: 5px;
+  padding: 4px 6px;
+}
+#front button:first-child {
+  margin-left: -6px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+#frontLink[hidden] + #frontToggle {
+  margin-left: -6px;
+}
+#frontLink span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#front svg {
+  width: 13px;
+  height: 13px;
+}
+#frontToggle i {
+  transition: transform 0.15s;
+}
+#frontToggle.open i {
+  transform: rotate(90deg);
+}
+#frontText {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  padding: 10px 12px;
+  font:
+    12px/1.65 ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--rail);
+  resize: none;
+}
+#frontText[hidden] {
+  display: none;
+}
+#frontText:focus {
+  border-color: var(--accent);
+}
+#frontError {
+  margin: 6px 0 0;
+  color: var(--accent);
+}
 #newNoteGroup {
   display: flex;
   align-items: stretch;

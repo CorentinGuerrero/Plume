@@ -80,6 +80,14 @@ Les autres types de Mermaid fonctionnent aussi : séquence, Gantt, camembert, ca
 - Le bouton lune ou soleil mémorise le thème sur cet appareil. ⌘ ⇧ F masque les colonnes pour écrire. Échap les réaffiche.
 - Les titres Markdown commençant par `# ` s’éditent dans le champ titre. Les autres fichiers restent intégralement dans le corps tant que tu ne leur ajoutes pas de titre.
 
+## Entête des fichiers
+
+Certains outils (Obsidian, captures web) placent en haut du fichier un bloc entre deux lignes `---`. Plume le range sous le titre, sur une ligne : le site d’origine et la date. Clique sur cette ligne pour lire ou modifier l’entête.
+
+- Le titre vient du `# …` de la note, sinon du champ `title` de l’entête. Dans ce second cas, renommer la note met ce champ à jour.
+- Les `tags` de l’entête s’ajoutent aux étiquettes de la note.
+- Plume ne modifie rien d’autre dans l’entête. Une entête mal formée reste affichée dans le texte.
+
 ## Importer dans Plume
 
 **⌘ ⇧ I** ouvre l’import. Colle une URL HTTPS publique pour lire un article, le README d’un dépôt GitHub ou un fichier Markdown. Plume ne se connecte pas aux sites avec tes identifiants. Une page qui nécessite du JavaScript ou une connexion peut donner un résultat incomplet.
