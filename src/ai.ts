@@ -705,6 +705,7 @@ export function assistant({
         const child = spawn(file, tool.args(model, home), { cwd, env, signal });
         let rest = "",
           errors = "";
+        let failure: Error, killTimer: NodeJS.Timeout;
         const read = (line: string) => {
           if (line.startsWith("{"))
             tool.read(JSON.parse(line), reply, (text) => emit(unshield(text)));
@@ -722,9 +723,18 @@ export function assistant({
           errors = (errors + chunk).slice(-2000);
         });
         child.stdin.on("error", () => {});
-        child.once("error", reject);
+        child.on("error", (error) => {
+          failure ||= error;
+          if (error.name === "AbortError" && child.pid && !killTimer)
+            killTimer = setTimeout(() => {
+              if (child.exitCode === null && child.signalCode === null)
+                child.kill("SIGKILL");
+            }, 1000);
+        });
         child.once("close", () => {
-          if (reply.text && !reply.error) {
+          clearTimeout(killTimer);
+          if (failure) reject(failure);
+          else if (reply.text && !reply.error) {
             const { session: _, ...done } = reply;
             resolve({ ...done, text: unshield(reply.text) });
           } else reject(Error(explain(tool, reply.error || errors)));

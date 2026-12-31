@@ -353,6 +353,65 @@ test("IA · erreurs lisibles, arrêt et délai libèrent le moteur", async (t) =
   );
 });
 
+test("IA · nettoyage après la fermeture d’agy arrêté", async (t) => {
+  for (const [mode, stubborn] of [
+    ["stop", false],
+    ["timeout", false],
+    ["stop", true],
+  ]) {
+    await t.test(`${mode}${stubborn ? " forcé" : ""}`, async (t) => {
+      const { dir, find } = fakeTool(
+        t,
+        "agy",
+        `const fs = require("fs"), path = require("path");
+        const history = path.join(__dirname, "history");
+        if (process.argv[2] === "models") process.exit(0);
+        if (process.argv[2] === "conversations") {
+          const pid = Number(fs.readFileSync(path.join(__dirname, "pid"), "utf8"));
+          let alive = true;
+          try { process.kill(pid, 0); } catch { alive = false; }
+          fs.writeFileSync(path.join(__dirname, "cleaned"), JSON.stringify({
+            alive, history: fs.existsSync(history), args: process.argv.slice(2)
+          }));
+          fs.rmSync(history, { force: true });
+          process.exit(0);
+        }
+        fs.writeFileSync(path.join(__dirname, "pid"), String(process.pid));
+        process.on("SIGTERM", () => {
+          if (!${stubborn}) setTimeout(() => {
+            fs.writeFileSync(history, "last write");
+            process.exit(0);
+          }, 150);
+        });
+        console.log(JSON.stringify({ event: "init", conversation_id: "conv-42" }));
+        console.log(JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "ready" } }));
+        setInterval(() => {}, 1000);`,
+      );
+      let ready;
+      const started = new Promise((resolve) => (ready = resolve));
+      const ai = assistant({
+        ...base,
+        find,
+        timeoutMs: mode === "timeout" ? 1500 : 10000,
+        progress: ready,
+      });
+      const running = ai.aiRun({ ...request, engine: "agy:" });
+      await Promise.race([started, running]);
+      if (mode === "stop") ai.aiStop();
+      await assert.rejects(running, mode === "timeout" ? /trop longue/ : /arrêtée/);
+      assert.deepEqual(
+        JSON.parse(fs.readFileSync(path.join(dir, "cleaned"), "utf8")),
+        {
+          alive: false,
+          history: !stubborn,
+          args: ["conversations", "clean", "--yes", "conv-42"],
+        },
+      );
+      assert(!fs.existsSync(path.join(dir, "history")));
+    });
+  }
+});
+
 test("IA · flux Ollama découpé, réponse coupée et contexte suffisant", async (t) => {
   let options;
   const ollama = await fakeOllama(t, async (body, res) => {
