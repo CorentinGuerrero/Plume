@@ -5,6 +5,7 @@
 - Entête `---` des fichiers venus d’Obsidian ou d’un outil de capture web : elle tient sur une ligne sous le titre, avec le lien et la date, et se déplie en champs modifiables. Le bouton Entête en ajoute une à n’importe quelle note. Son titre et ses `tags` sont reconnus. Elle n’apparaît ni dans le texte, ni dans le PDF.
 - Antigravity (`agy`), l’outil de Google, rejoint les moteurs d’IA en ligne.
 - Copilot et les autres outils sont aussi trouvés quand Homebrew est installé dans le dossier personnel (`~/homebrew`).
+- Copilot n’est plus annoncé « pas connecté » lorsque GitHub CLI n’est pas connecté sur le Mac.
 
 ## 1.3.0
 

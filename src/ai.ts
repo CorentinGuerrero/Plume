@@ -411,6 +411,31 @@ const tools: Record<string, Tool> = {
     inlineSystem: true,
     // A disposable profile: no extension is loaded and no history is kept.
     env: (home) => ({ COPILOT_HOME: home }),
+    // Copilot finds its login through the account named in its settings.
+    // Only that is copied: no preference, extension or history.
+    setup: (home) => {
+      const from =
+        process.env.COPILOT_HOME || path.join(os.homedir(), ".copilot");
+      try {
+        const saved = JSON.parse(
+          fs
+            .readFileSync(path.join(from, "config.json"), "utf8")
+            .replace(/^\s*\/\/.*$/gm, ""),
+        );
+        const account = Object.entries(saved).filter(([key]) =>
+          /^(loggedinusers|lastloggedinuser|copilottokens)$/i.test(
+            key.replace(/_/g, ""),
+          ),
+        );
+        fs.writeFileSync(
+          path.join(home, "config.json"),
+          JSON.stringify(Object.fromEntries(account)),
+          { mode: 0o600 },
+        );
+      } catch {
+        // Copilot can still use a token or GitHub CLI.
+      }
+    },
     read: (part, reply, emit) => {
       if (part.type === "assistant.message_delta")
         emit(part.data?.deltaContent || "");
