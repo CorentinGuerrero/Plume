@@ -68,20 +68,42 @@ test("IA · outils puis modèles, locaux et en ligne distingués", async (t) => 
     "copilot",
     "console.log('  `log`: x\\n    - \"non\"\\n\\n  `model`: choix\\n    - \"m-1.5\"\\n    - \"m-2\"\\n\\n  `autre`: y\\n    - \"non\"')",
   );
+  const agy = fakeTool(
+    t,
+    "agy",
+    'console.log("gemini-4-neon-high\\tGemini Neon (High)\\ngemini-4-carbon-medium    Gemini Carbon (Medium)\\n--piege\\tPiège")',
+  );
   const ai = assistant({
     ...base,
     ollama,
     find: (name) =>
-      name === "claude" ? "/x/claude" : codex.find(name) || copilot.find(name),
+      name === "claude"
+        ? "/x/claude"
+        : codex.find(name) || copilot.find(name) || agy.find(name),
   });
   const list = Object.fromEntries(
     (await ai.aiEngines()).map((p) => [p.id, p.models]),
   );
   const ids = (id) => list[id].map((m) => m.id);
-  assert.deepEqual(Object.keys(list), ["claude", "codex", "copilot", "ollama"]);
+  assert.deepEqual(Object.keys(list), [
+    "claude",
+    "codex",
+    "copilot",
+    "agy",
+    "ollama",
+  ]);
   assert.deepEqual(ids("claude").slice(0, 2), ["claude:", "claude:opus"]);
   assert.deepEqual(ids("codex"), ["codex:", "codex:gpt-a"]);
   assert.deepEqual(ids("copilot"), ["copilot:", "copilot:m-1.5", "copilot:m-2"]);
+  assert.deepEqual(list.agy, [
+    { id: "agy:", label: "Par défaut", local: false },
+    { id: "agy:gemini-4-neon-high", label: "Gemini Neon (High)", local: false },
+    {
+      id: "agy:gemini-4-carbon-medium",
+      label: "Gemini Carbon (Medium)",
+      local: false,
+    },
+  ]);
   assert.deepEqual(
     list.ollama.map((m) => [m.id, m.local]),
     [
@@ -90,9 +112,27 @@ test("IA · outils puis modèles, locaux et en ligne distingués", async (t) => 
       ["ollama:alias", false],
     ],
   );
-  assert(!["claude", "codex", "copilot"].some((id) => list[id].some((m) => m.local)));
+  assert(
+    !["claude", "codex", "copilot", "agy"].some((id) =>
+      list[id].some((m) => m.local),
+    ),
+  );
   const closed = assistant({ ...base, ollama: "http://127.0.0.1:9" });
   assert.deepEqual(await closed.aiEngines(), []);
+
+  // Launched from the Finder, PATH misses ~/homebrew/bin: searchPath still finds it.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "plume-home-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const bin = path.join(home, "homebrew", "bin");
+  fs.mkdirSync(bin, { recursive: true });
+  const cli = path.join(bin, "copilot");
+  fs.writeFileSync(cli, "#!/bin/sh\n", { mode: 0o755 });
+  const found = require("node:child_process").execFileSync(
+    process.execPath,
+    ["-e", 'console.log(require("./build/ai").findTool("copilot") || "")'],
+    { env: { HOME: home, PATH: "/usr/bin:/bin" }, encoding: "utf8" },
+  );
+  assert.equal(found.trim(), cli);
 });
 
 test("IA · une note locale ne part jamais en ligne", async (t) => {
@@ -108,7 +148,7 @@ test("IA · une note locale ne part jamais en ligne", async (t) => {
   const { dir } = fakeTool(
     t,
     "outil",
-    'if (!["debug", "help"].includes(process.argv[2])) require("fs").writeFileSync(__dirname + "/appel", "")',
+    'if (!["debug", "help", "models"].includes(process.argv[2])) require("fs").writeFileSync(__dirname + "/appel", "")',
   );
   const find = () => path.join(dir, "outil");
   const ai = assistant({ ...base, ollama, find, isPrivate: () => true });
@@ -117,6 +157,7 @@ test("IA · une note locale ne part jamais en ligne", async (t) => {
     "claude:opus",
     "codex:",
     "copilot:",
+    "agy:",
     "ollama:gros:cloud",
     "ollama:alias",
   ])
@@ -169,11 +210,17 @@ test("IA · Claude sans outil, dossier vide et mentions de fichiers neutralisée
   assert(!fs.existsSync(seen.cwd));
 });
 
-test("IA · Codex et Copilot bridés, réponse et modèle lus", async (t) => {
+test("IA · Codex, Copilot et Antigravity bridés, réponse et modèle lus", async (t) => {
   const record = `const fs = require("fs");
-    if (["debug", "help"].includes(process.argv[2])) process.exit(1);
+    if (["debug", "help", "models"].includes(process.argv[2])) process.exit(1);
+    if (process.argv[2] === "conversations") {
+      fs.writeFileSync(__dirname + "/nettoye.json", JSON.stringify(process.argv.slice(2)));
+      process.exit(0);
+    }
     const input = fs.readFileSync(0, "utf8"), home = process.env.COPILOT_HOME;
-    fs.writeFileSync(__dirname + "/vu.json", JSON.stringify({ input, home, args: process.argv.slice(2), files: fs.readdirSync(".") }));
+    const addDir = process.argv.includes("--add-dir") && process.argv[process.argv.indexOf("--add-dir") + 1];
+    const agent = addDir && fs.existsSync(addDir + "/.agents/agents/plume.md") ? fs.readFileSync(addDir + "/.agents/agents/plume.md", "utf8") : "";
+    fs.writeFileSync(__dirname + "/vu.json", JSON.stringify({ input, home, addDir, agent, args: process.argv.slice(2), files: fs.readdirSync(".") }));
     const out = (x) => console.log(JSON.stringify(x));`;
   const seen = ({ dir }) =>
     JSON.parse(fs.readFileSync(path.join(dir, "vu.json")));
@@ -219,6 +266,48 @@ test("IA · Codex et Copilot bridés, réponse et modèle lus", async (t) => {
   // The disposable profile, and any history in it, is gone.
   assert(got.home && !fs.existsSync(got.home));
 
+  const agy = fakeTool(
+    t,
+    "agy",
+    record +
+      'out({ event: "init", conversation_id: "conv-42", init: { model: "gemini-4-carbon-medium" } }); out({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "Fa" } }); out({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "it＠" } }); out({ event: "result", result: { conversation_id: "conv-42", status: "SUCCESS", response: "Fait＠" } });',
+  );
+  const chunks = [];
+  const third = await assistant({
+    ...offline,
+    find: agy.find,
+    progress: (c) => chunks.push(c.text),
+  }).aiRun({
+    ...secret,
+    engine: "agy:",
+  });
+  assert.deepEqual(third, {
+    text: "Fait@",
+    cut: false,
+    model: "gemini-4-carbon-medium",
+  });
+  assert.deepEqual(chunks, ["Fa", "it@"]);
+  const agySeen = seen(agy);
+  assert(!agySeen.input.includes("@"));
+  assert.deepEqual(agySeen.files, []);
+  assert.match(agySeen.agent, /tools: \[\]/);
+  assert.match(agySeen.agent, /excludeDefaultComponents: true/);
+  assert.match(agySeen.agent, /Tu es l’assistant/);
+  for (const flag of ["--no-server", "--sandbox", "--disable-slash-commands"])
+    assert(agySeen.args.includes(flag), flag);
+  const agySettings = JSON.parse(
+    agySeen.args[agySeen.args.indexOf("--settings") + 1],
+  );
+  assert.equal(agySettings.toolPermission, "strict");
+  assert.equal(agySettings.allowNonWorkspaceAccess, false);
+  for (const rule of ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "mcp(*)"])
+    assert(agySettings.permissions.deny.includes(rule), rule);
+  assert(agySeen.addDir && !fs.existsSync(agySeen.addDir));
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(agy.dir, "nettoye.json"), "utf8")),
+    ["conversations", "clean", "--yes", "conv-42"],
+  );
+
   const spent = fakeTool(
     t,
     "codex",
@@ -262,6 +351,65 @@ test("IA · erreurs lisibles, arrêt et délai libèrent le moteur", async (t) =
     ai.aiRun({ ...request, engine: "ollama:petit:8b" }),
     /Ollama ne répond pas/,
   );
+});
+
+test("IA · nettoyage après la fermeture d’agy arrêté", async (t) => {
+  for (const [mode, stubborn] of [
+    ["stop", false],
+    ["timeout", false],
+    ["stop", true],
+  ]) {
+    await t.test(`${mode}${stubborn ? " forcé" : ""}`, async (t) => {
+      const { dir, find } = fakeTool(
+        t,
+        "agy",
+        `const fs = require("fs"), path = require("path");
+        const history = path.join(__dirname, "history");
+        if (process.argv[2] === "models") process.exit(0);
+        if (process.argv[2] === "conversations") {
+          const pid = Number(fs.readFileSync(path.join(__dirname, "pid"), "utf8"));
+          let alive = true;
+          try { process.kill(pid, 0); } catch { alive = false; }
+          fs.writeFileSync(path.join(__dirname, "cleaned"), JSON.stringify({
+            alive, history: fs.existsSync(history), args: process.argv.slice(2)
+          }));
+          fs.rmSync(history, { force: true });
+          process.exit(0);
+        }
+        fs.writeFileSync(path.join(__dirname, "pid"), String(process.pid));
+        process.on("SIGTERM", () => {
+          if (!${stubborn}) setTimeout(() => {
+            fs.writeFileSync(history, "last write");
+            process.exit(0);
+          }, 150);
+        });
+        console.log(JSON.stringify({ event: "init", conversation_id: "conv-42" }));
+        console.log(JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "ready" } }));
+        setInterval(() => {}, 1000);`,
+      );
+      let ready;
+      const started = new Promise((resolve) => (ready = resolve));
+      const ai = assistant({
+        ...base,
+        find,
+        timeoutMs: mode === "timeout" ? 1500 : 10000,
+        progress: ready,
+      });
+      const running = ai.aiRun({ ...request, engine: "agy:" });
+      await Promise.race([started, running]);
+      if (mode === "stop") ai.aiStop();
+      await assert.rejects(running, mode === "timeout" ? /trop longue/ : /arrêtée/);
+      assert.deepEqual(
+        JSON.parse(fs.readFileSync(path.join(dir, "cleaned"), "utf8")),
+        {
+          alive: false,
+          history: !stubborn,
+          args: ["conversations", "clean", "--yes", "conv-42"],
+        },
+      );
+      assert(!fs.existsSync(path.join(dir, "history")));
+    });
+  }
 });
 
 test("IA · flux Ollama découpé, réponse coupée et contexte suffisant", async (t) => {
