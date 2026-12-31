@@ -466,7 +466,6 @@ const tools: Record<string, Tool> = {
         allowNonWorkspaceAccess: false,
         toolPermission: "strict",
         enableTerminalSandbox: true,
-        historySize: 0,
         notifications: false,
         showFeedbackSurvey: false,
         showTips: false,
@@ -727,8 +726,10 @@ export function assistant({
           failure ||= error;
           if (error.name === "AbortError" && child.pid && !killTimer)
             killTimer = setTimeout(() => {
-              if (child.exitCode === null && child.signalCode === null)
-                child.kill("SIGKILL");
+              child.kill("SIGKILL");
+              // A process started by the tool can keep its output open.
+              child.stdout.destroy();
+              child.stderr.destroy();
             }, 1000);
         });
         child.once("close", () => {

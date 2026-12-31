@@ -412,6 +412,33 @@ test("IA · nettoyage après la fermeture d’agy arrêté", async (t) => {
   }
 });
 
+test("IA · arrêt rapide même si l’outil laisse un processus ouvert", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plume-lanceur-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "copilot");
+  fs.writeFileSync(
+    file,
+    `#!/bin/sh
+[ "$1" = help ] && exit 0
+sleep 8 &
+echo '{"type":"assistant.message_delta","data":{"deltaContent":"x"}}'
+wait
+`,
+    { mode: 0o755 },
+  );
+  let stopped;
+  const ai = assistant({
+    ...base,
+    find: (name) => (name === "copilot" ? file : undefined),
+    progress: () => {
+      stopped ||= Date.now();
+      ai.aiStop();
+    },
+  });
+  await assert.rejects(ai.aiRun({ ...request, engine: "copilot:" }), /arrêtée/);
+  assert(Date.now() - stopped < 5000);
+});
+
 test("IA · flux Ollama découpé, réponse coupée et contexte suffisant", async (t) => {
   let options;
   const ollama = await fakeOllama(t, async (body, res) => {
