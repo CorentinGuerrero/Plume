@@ -145,7 +145,7 @@ function setupAI({
             " tokens"
           : "");
     el("aiWhere").textContent = !providers.length
-      ? "Aucun outil trouvé. Installe Claude Code, Codex ou Copilot CLI, ouvre Ollama, ou active Apple Intelligence dans les Réglages Système."
+      ? "Aucun outil trouvé. Installe Claude Code, Codex, Copilot CLI ou Antigravity CLI, ouvre Ollama, ou active Apple Intelligence dans les Réglages Système."
       : !current
         ? "Cette note reste sur ce Mac. Active Apple Intelligence ou installe un modèle Ollama local pour utiliser l’IA ici."
         : current.local
