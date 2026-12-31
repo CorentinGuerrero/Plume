@@ -64,6 +64,18 @@ test("Entête : renommer ne change que la ligne du titre", () => {
   assert.equal(front.retitle("title: >\n  long\n  titre\nurl: x", "Court"), 'title: "Court"\nurl: x');
 });
 
+test("Entête : un champ modifié laisse les autres lignes intactes", () => {
+  const text = "a: 'x'\nn: 3 # note\nliste:\n  - un\n  - deux\nobj:\n  k: v\nfin: oui";
+  assert.deepEqual(
+    front.entries(text).map((x) => [x.name, x.kind, x.value]),
+    [["a", "text", "x"], ["n", "text", "3"], ["liste", "list", "un, deux"], ["obj", "raw", "k: v"], ["fin", "text", "oui"]],
+  );
+  assert.equal(front.assign(text, "n", "4"), text.replace("3 # note", "4"));
+  assert.equal(front.assign(text, "liste", "un, x: y", "list"), text.replace("\n  - un\n  - deux", ' [un, "x: y"]'));
+  assert.equal(front.assign(text, "obj"), text.replace("obj:\n  k: v\n", ""));
+  assert.equal(front.assign(text, "neuf", ""), text + '\nneuf: ""');
+});
+
 test("Entête : absente des extraits envoyés à l’IA", () => {
   const [found] = extracts("little file", [
     { id: "a.md", body: head + "\nUne file d’attente.", private: false },
@@ -141,7 +153,16 @@ test("Entête : repliée sous le titre, modifiable, jamais réécrite seule", as
   $("#frontLink").click();
   assert.deepEqual(opened, ["https://en.wikipedia.org/wiki/Little%27s_law"]);
 
+  assert.equal($("#frontPanel").hidden, true);
   $("#frontToggle").click();
+  assert.equal($("#frontPanel").hidden, false);
+  // The title is already above: it is not repeated.
+  assert.deepEqual(
+    [...w.document.querySelectorAll("#frontFields > div > span")].map((x) => x.textContent),
+    ["Lien", "Sujet", "Étiquettes", "Capturée le"],
+  );
+  assert.equal($("[data-field=captured]").value, "20 déc. 2026, 17:15");
+  $("#frontMD").click();
   assert.equal(area.hidden, false);
   $("#preview").click();
   assert.equal(area.readOnly, true);
@@ -195,8 +216,55 @@ test("Entête : repliée sous le titre, modifiable, jamais réécrite seule", as
     $("#importState").textContent,
   );
 
-  // A note without a header shows nothing new.
+  // A note without a header shows nothing new, until one is added.
   $("#create").click();
   await wait();
+  const last = () => file2().body,
+    file2 = () => v.list().notes.find((n) => n.body.includes("Neuve"));
   assert.equal($("#front").hidden, true);
+  assert.equal($("#addFront").hidden, false);
+  await type($("#title"), "Neuve");
+  $("#addFront").click();
+  await wait(420);
+  assert.equal($("#addFront").hidden, true);
+  const day = /date: (\d{4}-\d\d-\d\d)\n/.exec(last())[1];
+  assert.equal(last(), '---\nurl: ""\ndate: ' + day + "\ntags: []\n---\n\n# Neuve");
+  await type($("[data-field=url]"), "https://example.org/a");
+  await type($("[data-field=tags]"), "#idée, à lire");
+  assert.match(last(), /url: "https:\/\/example.org\/a"\n[^]*tags: \[idée, à lire\]/);
+  assert.match($("#chips").textContent, /#idée#à-lire/);
+  $("#frontAdd").value = "auteur";
+  $("#frontAdd").dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter" }));
+  await type($("[data-field=auteur]"), "Little : John");
+  assert.match(last(), /\nauteur: "Little : John"\n---\n\n# Neuve$/);
+  while ($("#frontFields > div")) $("#frontFields > div button").click();
+  await wait(420);
+  assert.equal(last(), "# Neuve");
+  assert.equal($("#front").hidden, true);
+  assert.equal($("#addFront").hidden, false);
+
+  // Pasted at the start of a new note, a header goes to its own place.
+  $("#create").click();
+  await wait();
+  cm.replaceRange(head + "\nCollée", { line: 0, ch: 0 }, { line: 0, ch: 0 }, "paste");
+  await wait(420);
+  assert.equal($("#title").value, "Little's law - Wikipedia");
+  assert.equal(cm.getValue(), "Collée");
+  assert(v.list().notes.some((n) => n.body === head + "\nCollée"));
+  $("#create").click();
+  await wait();
+  await type($("#title"), "À moi");
+  cm.replaceRange(head, { line: 0, ch: 0 }, { line: 0, ch: 0 }, "paste");
+  await wait(420);
+  assert(v.list().notes.some((n) => n.body === head + "# À moi"));
+  assert.equal($("#frontFields span").textContent, "Titre d’origine");
+  // Straight in the title field of a new note.
+  $("#create").click();
+  await wait();
+  const paste = new w.Event("paste", { cancelable: true });
+  paste.clipboardData = { getData: () => head + "\n# Dans le titre\n\nSuite" };
+  $("#title").dispatchEvent(paste);
+  await wait(420);
+  assert(paste.defaultPrevented);
+  assert(v.list().notes.some((n) => n.body === head + "\n# Dans le titre\n\nSuite"));
 });

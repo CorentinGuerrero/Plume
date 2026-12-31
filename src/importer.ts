@@ -489,7 +489,8 @@ function setupImports({ api, render, context, commit, run }: ImportOptions) {
       el("importChoose").hidden = true;
       el("importURL").value = info.url;
       el("importImages").checked = info.images;
-      const original = raw.slice(0, -info.suffix.length);
+      const whole = raw.slice(0, -info.suffix.length);
+      const original = frontMatter.split(whole).rest;
       const head = original.match(/^# ([^\n]*)\n\n/);
       const split = original.lastIndexOf(boundary);
       const before = original.slice(
@@ -513,6 +514,9 @@ function setupImports({ api, render, context, commit, run }: ImportOptions) {
           copy: result.edited || split < 0 || !head,
         };
         item.title = head?.[1] || item.title;
+        // A header added since the import stays above the new text.
+        item.front = whole.slice(0, whole.length - original.length);
+        item.header = head?.[0] || "";
         ready([item]);
         el("importNotice").textContent = info.url;
         const diff = el("sourceDiff");
@@ -580,7 +584,7 @@ function setupImports({ api, render, context, commit, run }: ImportOptions) {
           missed += result.missed;
           const { front } = frontMatter.split(item.front || "");
           // The title is already in the header of the file.
-          const inFront = !!front?.title && !item.header;
+          const inFront = !item.url && !!front?.title && !item.header;
           const header =
             inFront ||
             (!item.url &&

@@ -194,12 +194,22 @@
                 <span id="frontInfo"></span><i data-icon="right"></i>
               </button>
             </div>
-            <textarea
-              id="frontText"
-              aria-label="Entête du fichier"
-              spellcheck="false"
-              hidden
-            ></textarea>
+            <div id="frontPanel" hidden>
+              <div id="frontFields"></div>
+              <textarea
+                id="frontText"
+                aria-label="Entête du fichier"
+                spellcheck="false"
+                hidden
+              ></textarea>
+              <button
+                id="frontMD"
+                title="Modifier l’entête en texte"
+                aria-pressed="false"
+              >
+                MD
+              </button>
+            </div>
             <p id="frontError" role="status" hidden></p>
           </div>
           <div class="tools">
@@ -233,6 +243,12 @@
               title="Insérer un schéma Mermaid"
               aria-label="Insérer un schéma Mermaid"
               data-icon="flow"
+            ></button>
+            <button
+              id="addFront"
+              title="Ajouter une entête (lien, date, étiquettes)"
+              aria-label="Ajouter une entête"
+              data-icon="fields"
             ></button>
             <button
               id="tableSource"

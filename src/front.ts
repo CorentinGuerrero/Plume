@@ -13,6 +13,16 @@ interface Front {
   tags: string[];
   count: number;
 }
+interface Field {
+  // The name, and the same with its quotes.
+  name: string;
+  written: string;
+  value: string;
+  more: string[];
+  // Its lines in the header.
+  start: number;
+  end: number;
+}
 // "var" shares it with the other scripts of the page, like a function.
 var frontMatter = (() => {
   const shape = /^(\uFEFF?---[ \t]*\r?\n)([^]*?)(\r?\n---[ \t]*(?:(?:\r?\n)+|$))/;
@@ -38,21 +48,83 @@ var frontMatter = (() => {
   // Undefined when these lines are not a header: a note may simply start
   // with a horizontal rule.
   function fields(text: string) {
-    const found = new Map<string, { value: string; more: string[] }>();
-    let last: { value: string; more: string[] };
-    for (const raw of text.split("\n")) {
-      const line = raw.replace(/\r$/, "");
+    const found = new Map<string, Field>();
+    let last: Field;
+    const lines = text.split("\n");
+    for (let at = 0; at < lines.length; at++) {
+      const line = lines[at].replace(/\r$/, "");
       if (!line.trim() || line.startsWith("#")) continue;
       const match = field.exec(line);
       if (match) {
-        last = { value: (match[2] || "").trim(), more: [] };
-        const key = match[1].replace(/^["']|["']$/g, "").toLowerCase();
-        if (!found.has(key)) found.set(key, last);
-      } else if (last && /^(?:\s|-(?:\s|$)|[\]}]\s*$)/.test(line))
+        const name = match[1].replace(/^["']|["']$/g, "");
+        last = {
+          written: match[1],
+          name,
+          value: (match[2] || "").trim(),
+          more: [],
+          start: at,
+          end: at + 1,
+        };
+        if (!found.has(name.toLowerCase())) found.set(name.toLowerCase(), last);
+      } else if (last && /^(?:\s|-(?:\s|$)|[\]}]\s*$)/.test(line)) {
         last.more.push(line.trim());
-      else return;
+        last.end = at + 1;
+      } else return;
     }
     return found.size ? found : undefined;
+  }
+  const isTags = (name: string) => /^tags?$/i.test(name);
+  function list(f: Field) {
+    const whole = [f.value, ...f.more].join(" ").trim();
+    if (whole.startsWith("["))
+      return items(whole.slice(1).replace(/\][^\]]*$/, ""));
+    if (isTags(f.name) && f.value) return scalar(f.value).split(/[\s,]+/);
+    return f.more.map((x) => scalar(x.replace(/^-\s*/, "")));
+  }
+  // What the form shows. "raw" values are only edited as text.
+  function entries(text: string) {
+    return [...(fields(text)?.values() || [])].map((f) => {
+      const { name, value, more } = f;
+      const simple = more.every((x) => /^-\s+(?!.*:\s)[^[{|>-]/.test(x));
+      if (isTags(name) || (value.startsWith("[") && !more.length) || (!value && more.length && simple)) {
+        const all = list(f);
+        if (!all.some((x) => /[,[\]{}]/.test(x)))
+          return { name, kind: "list", value: all.join(", ") };
+      }
+      return more.length || /^[[{|>&*!]/.test(value)
+        ? { name, kind: "raw", value: [value, ...more].join(" ").trim() }
+        : { name, kind: "text", value: scalar(value) };
+    });
+  }
+  const plain = (value: string) =>
+    /^[\p{L}\p{N}]/u.test(value) && !/:(?:\s|$)|\s#|\s$/.test(value);
+  // Rewrites one field, adds it at the end, or removes it. The other lines
+  // are not touched.
+  function assign(text: string, name: string, value?: string, kind = "text") {
+    const f = fields(text)?.get(name.toLowerCase());
+    const lines = text ? text.split("\n") : [];
+    const cr = lines[f?.start ?? 0]?.endsWith("\r") ? "\r" : "";
+    let written: string[] = [];
+    if (value !== undefined) {
+      const quoted = !f || !f.value || f.more.length || /^["']/.test(f.value);
+      const word = (x: string) => (plain(x) ? x : JSON.stringify(x));
+      const next =
+        kind === "list"
+          ? "[" +
+            value
+              .split(",")
+              .map((x) => (isTags(name) ? x.trim().replace(/^#/, "") : x.trim()))
+              .filter(Boolean)
+              .map(word)
+              .join(", ") +
+            "]"
+          : quoted
+            ? JSON.stringify(value)
+            : word(value);
+      written = [(f?.written || name) + ": " + next + cr];
+    }
+    lines.splice(f?.start ?? lines.length, f ? f.end - f.start : 0, ...written);
+    return lines.join("\n");
   }
   function split(body: string): { front?: Front; rest: string } {
     if (!/^\uFEFF?---/.test(body)) return { rest: body };
@@ -75,11 +147,7 @@ var frontMatter = (() => {
     const tags = ["tags", "tag"].flatMap((key) => {
       const f = all.get(key);
       if (!f) return [];
-      const whole = [f.value, ...f.more].join(" ").trim();
-      if (whole.startsWith("["))
-        return items(whole.slice(1).replace(/\][^\]]*$/, ""));
-      if (f.value) return scalar(f.value).split(/[\s,]+/);
-      return f.more.map((x) => scalar(x.replace(/^-\s*/, "")));
+      return list(f);
     });
     return {
       front: {
@@ -141,21 +209,11 @@ var frontMatter = (() => {
       const { front, rest } = split(body);
       return titled(front, rest) ? "# " + front.title + "\n\n" + rest : rest;
     },
-    // Changes this one line, or the few lines of a long title.
-    retitle(text: string, title: string) {
-      const lines = text.split("\n");
-      const at = lines.findIndex(
-        (line) =>
-          field.exec(line.replace(/\r$/, ""))?.[1].replace(/^["']|["']$/g, "").toLowerCase() === "title",
-      );
-      if (at < 0) return text;
-      let end = at + 1;
-      while (end < lines.length && /^[ \t]+\S/.test(lines[end])) end++;
-      const key = /^("[^"]+"|'[^']+'|[^:]+):/.exec(lines[at])[0];
-      const cr = lines[at].endsWith("\r") ? "\r" : "";
-      lines.splice(at, end - at, key + " " + JSON.stringify(title) + cr);
-      return lines.join("\n");
-    },
+    entries,
+    assign,
+    // A name that can be written as a field.
+    named: (name: string) => field.test(name + ":"),
+    retitle: (text: string, title: string) => assign(text, "title", title),
   };
 })();
 if (typeof module === "object") module.exports = frontMatter;

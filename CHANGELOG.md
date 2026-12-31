@@ -2,7 +2,7 @@
 
 ## 1.3.1
 
-- Entête `---` des fichiers venus d’Obsidian ou d’un outil de capture web : elle tient sur une ligne sous le titre, avec le lien et la date, et se déplie pour être modifiée. Son titre et ses `tags` sont reconnus. Elle n’apparaît ni dans le texte, ni dans le PDF.
+- Entête `---` des fichiers venus d’Obsidian ou d’un outil de capture web : elle tient sur une ligne sous le titre, avec le lien et la date, et se déplie en champs modifiables. Le bouton Entête en ajoute une à n’importe quelle note. Son titre et ses `tags` sont reconnus. Elle n’apparaît ni dans le texte, ni dans le PDF.
 
 ## 1.3.0
 

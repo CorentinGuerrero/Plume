@@ -34,6 +34,8 @@ type Control<Id extends string> = Id extends
   | "openSource"
   | "frontLink"
   | "frontToggle"
+  | "frontMD"
+  | "addFront"
   | "refreshSource"
   | "tag"
   | "addTable"
@@ -202,7 +204,15 @@ interface Editor {
     event: "change" | "beforeChange",
     callback: (
       cm: Editor,
-      change: { origin: string; from: Pos; to: Pos; cancel(): void },
+      change: {
+        origin: string;
+        from: Pos;
+        to: Pos;
+        text: string[];
+        cancel(): void;
+        // Only before the change.
+        update?(from: Pos | null, to: Pos | null, text: string[]): void;
+      },
     ) => void,
   ): void;
 }

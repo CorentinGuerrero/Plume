@@ -82,7 +82,9 @@ Les autres types de Mermaid fonctionnent aussi : séquence, Gantt, camembert, ca
 
 ## Entête des fichiers
 
-Certains outils (Obsidian, captures web) placent en haut du fichier un bloc entre deux lignes `---`. Plume le range sous le titre, sur une ligne : le site d’origine et la date. Clique sur cette ligne pour lire ou modifier l’entête.
+Certains outils (Obsidian, captures web) placent en haut du fichier un bloc entre deux lignes `---`. Plume le range sous le titre, sur une ligne : le site d’origine et la date. Clique sur la date pour lire ou modifier les champs. **MD** montre l’entête en texte brut.
+
+Le bouton **Ajouter une entête** de la barre d’outils en crée une avec un lien, la date du jour et des étiquettes. Tu peux aussi coller une entête au début d’une note : elle se range toute seule.
 
 - Le titre vient du `# …` de la note, sinon du champ `title` de l’entête. Dans ce second cas, renommer la note met ce champ à jour.
 - Les `tags` de l’entête s’ajoutent aux étiquettes de la note.
