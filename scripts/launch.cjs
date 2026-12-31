@@ -4,6 +4,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const root = path.resolve(__dirname, "..");
 const electron = require("electron");
 const { arch, native, dist, electronApp } = require("./arch.cjs");
+const { copyApp } = require("./files.cjs");
 const product = "Plume";
 const version = require("../package.json").version;
 const identifier = "com.plume.notes";
@@ -123,33 +124,7 @@ function build() {
         path.join(resources, name),
       );
     const dest = path.join(resources, "app");
-    fs.mkdirSync(dest);
-    for (const item of [
-      "package.json",
-      "LICENSE",
-      ...fs
-        .readdirSync(path.join(root, "src"))
-        .filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts"))
-        .map((name) => "build/" + name.slice(0, -3) + ".js"),
-      "style.css",
-      "index.html",
-      "capture.html",
-      "capture.css",
-      "assets/plume.png",
-      "assets/barTemplate.png",
-      "assets/barTemplate@2x.png",
-      ...Object.keys(require("../package.json").dependencies).map(
-        (name) => "node_modules/" + name,
-      ),
-    ]) {
-      fs.cpSync(path.join(root, item), path.join(dest, item), {
-        recursive: true,
-        // Mermaid ships many builds. Only the standalone file is used.
-        filter: (file) =>
-          !file.includes("node_modules/mermaid/dist/") ||
-          file.endsWith("/mermaid.min.js"),
-      });
-    }
+    copyApp(dest);
     if (fs.existsSync(tool))
       fs.copyFileSync(tool, path.join(dest, "build/mac-helper"));
     const identity = process.env.PLUME_SIGN_IDENTITY;

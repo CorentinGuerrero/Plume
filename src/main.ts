@@ -11,9 +11,13 @@ import { setupUpdates } from "./updates";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import * as path from "node:path";
 import { GitHub } from "./github";
+import { windows } from "./platform";
 import * as sources from "./sources";
 import { Vault, github } from "./vault";
 app.setName("Plume");
+if (windows) app.setAppUserModelId("com.plume.notes");
+// Windows does not say that an app was opened with the session: ask it to.
+const atLogin = windows ? { args: ["--session"] } : {};
 function makeActions(
   win: BrowserWindow,
   gh: GitHub,
@@ -31,7 +35,7 @@ function makeActions(
     helper: hasHelper(),
     tools: ["claude", "codex"].filter((tool) => findTool(tool)),
     captureTaken: capture.taken(),
-    login: app.getLoginItemSettings().openAtLogin,
+    login: app.getLoginItemSettings(atLogin).openAtLogin,
   });
   const actions = {
     settings,
@@ -42,7 +46,7 @@ function makeActions(
     },
     // macOS keeps this choice itself, among the login items.
     openAtLogin: (on: boolean) => {
-      app.setLoginItemSettings({ openAtLogin: on === true });
+      app.setLoginItemSettings({ openAtLogin: on === true, ...atLogin });
       return settings();
     },
     captureAnswer: (arg: { token: string; step: string }) => editor.answer(arg),
@@ -173,10 +177,13 @@ else
     // Started with the session: only the feather in the menu bar.
     const quiet =
       readSettings(v.root).capture &&
-      !!app.getLoginItemSettings().wasOpenedAtLogin;
+      (windows
+        ? process.argv.includes("--session")
+        : !!app.getLoginItemSettings().wasOpenedAtLogin);
     const win = new BrowserWindow({
       icon,
       show: !quiet,
+      autoHideMenuBar: true,
       width: 1280,
       height: 820,
       minWidth: 880,
@@ -252,7 +259,7 @@ else
     win.on("close", (e) => {
       if (closing || win.webContents.isCrashed()) return;
       e.preventDefault();
-      if (quitting || process.platform !== "darwin" || !readSettings(v.root).capture)
+      if (quitting || !readSettings(v.root).capture)
         win.webContents.send("flush");
       // The shortcut needs Plume running: only the window goes away.
       else if (win.isFullScreen()) {

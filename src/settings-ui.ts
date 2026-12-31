@@ -16,6 +16,11 @@ function setupSettings({
     ...dialog.querySelectorAll<HTMLSelectElement>("select[data-pref]"),
   ];
   let prefs: Prefs;
+  // Each system has its own shortcuts, and some functions exist only on Mac.
+  document.body.classList.toggle("windows", !!api.windows);
+  for (const option of dialog.querySelectorAll<HTMLElement>("option[data-on]"))
+    if ((option.dataset.on === "windows") !== !!api.windows) option.remove();
+  if (api.windows) el("aiOpen").hidden = true;
   const say = (text = "") => {
     el("settingsState").textContent = text;
   };

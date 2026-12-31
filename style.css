@@ -2103,3 +2103,7 @@ input[type="checkbox"] {
     gap: 0;
   }
 }
+/* Not available on Windows yet. */
+.windows [data-mac] {
+  display: none !important;
+}

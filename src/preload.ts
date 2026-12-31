@@ -55,6 +55,7 @@ const calls = {
   sync: channel("sync"),
 } satisfies Calls;
 const bridge = {
+  windows: process.platform === "win32",
   ...calls,
   onGitHubCode: (fn: (code: string) => void) => {
     ipcRenderer.on("github-code", (_, code) => fn(code));

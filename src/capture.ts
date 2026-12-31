@@ -2,6 +2,7 @@ import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Capture } from "./journal";
 import type { Settings } from "./settings";
+import { windows } from "./platform";
 
 type Electron = typeof import("electron");
 export interface CaptureState {
@@ -156,9 +157,14 @@ export function setupCapture(
       }
     }
     if (capture && !tray) {
-      const image = nativeImage.createFromPath(asset("assets/barTemplate.png"));
-      image.setTemplateImage(true);
+      let image = nativeImage.createFromPath(
+        asset(windows ? "assets/plume.png" : "assets/barTemplate.png"),
+      );
+      if (windows) image = image.resize({ width: 32, height: 32 });
+      else image.setTemplateImage(true);
       tray = new Tray(image);
+      // There, a click opens the app and a right click opens the menu.
+      if (windows) tray.on("click", options.openMain);
       tray.setToolTip("Plume");
     }
     if (tray && capture) menu();

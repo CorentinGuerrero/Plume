@@ -1,11 +1,9 @@
 import { spawn, execFile } from "node:child_process";
 const run = require("node:util").promisify(execFile);
-import * as path from "node:path";
+import { toolPath } from "./platform";
 const env: NodeJS.ProcessEnv = {
   ...process.env,
-  PATH: ["/opt/homebrew/bin", "/usr/local/bin", process.env.PATH].join(
-    path.delimiter,
-  ),
+  PATH: toolPath(),
   GH_HOST: "github.com",
   GH_PROMPT_DISABLED: "1",
   GH_NO_UPDATE_NOTIFIER: "1",
@@ -39,6 +37,7 @@ async function cli(args: string[]) {
     const { stdout } = await run("gh", args, {
       env,
       timeout: 30000,
+      windowsHide: true,
       maxBuffer: 8 * 1024 * 1024,
     });
     return stdout.trim();
@@ -191,7 +190,12 @@ class GitHub {
           "--web",
           "--skip-ssh-key",
         ],
-        { env, stdio: ["ignore", "pipe", "pipe"], timeout: 900000 },
+        {
+          env,
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: 900000,
+          windowsHide: true,
+        },
       );
       this.loginProcess = child;
       let output = "",

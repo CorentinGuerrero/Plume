@@ -2054,7 +2054,9 @@ document.addEventListener("keydown", (e) => {
       $("#query").focus();
     },
     f: () => $("#focus").click(),
-    j: () => ai.toggle(),
+    j: () => {
+      if (!$("#aiOpen").hidden) ai.toggle();
+    },
     g: () => openGraph(),
     d: () => {
       if (!$("#dictate").hidden) dictate();

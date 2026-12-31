@@ -1,3 +1,4 @@
+import { windows } from "./platform";
 const { repository } = require("../package.json");
 const project = repository.url
   .replace(/^git\+https:\/\/github.com\//, "")
@@ -12,7 +13,7 @@ function newer(tag: string, current: string) {
     if (a[i] !== b[i]) return Number(a[i]) > Number(b[i]);
   return false;
 }
-async function available(current: string, arch: string, request = fetch) {
+async function available(current: string, arch: string, request = fetch, kind = windows ? "exe" : "dmg") {
   const res = await request(
     "https://api.github.com/repos/" + project + "/releases/latest",
     {
@@ -34,7 +35,7 @@ async function available(current: string, arch: string, request = fetch) {
   } = await res.json();
   const tag = release.tag_name;
   if (release.draft || release.prerelease || !newer(tag, current)) return null;
-  const name = "Plume-" + tag.replace(/^v/, "") + "-" + arch + ".dmg";
+  const name = "Plume-" + tag.replace(/^v/, "") + "-" + arch + "." + kind;
   const download = releaseRoot + "/download/" + tag + "/" + name;
   const asset = release.assets?.find(
     (a) => a.name === name && a.browser_download_url === download,
@@ -119,10 +120,16 @@ function setupUpdates(
         detail:
           "Version installée · " +
           current +
-          "\nTélécharge la nouvelle version depuis GitHub, quitte Plume et remplace l’application dans Applications.",
+          (windows
+            ? "\nTélécharge l’installeur depuis GitHub, quitte Plume et lance-le. Tes notes sont conservées."
+            : "\nTélécharge la nouvelle version depuis GitHub, quitte Plume et remplace l’application dans Applications."),
         buttons: [
           "Plus tard",
-          next.hasDisk ? "Télécharger le DMG" : "Voir la version",
+          next.hasDisk
+            ? windows
+              ? "Télécharger l’installeur"
+              : "Télécharger le DMG"
+            : "Voir la version",
         ],
         cancelId: 0,
         defaultId: 1,
@@ -136,6 +143,41 @@ function setupUpdates(
       running = false;
     }
   }
+  const settings = {
+    label: "Réglages…",
+    accelerator: "CommandOrControl+,",
+    click: () => {
+      if (win.isDestroyed()) return;
+      openMain();
+      win.webContents.send("settings");
+    },
+  };
+  // Hidden until Alt is pressed. Its shortcuts must leave Control+Shift+I,
+  // the import, alone: the menu Electron adds by itself takes it.
+  if (windows)
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: "Fichier",
+          submenu: [
+            settings,
+            { label: "Rechercher les mises à jour…", click: () => check(true) },
+            { type: "separator" },
+            { label: "Quitter", accelerator: "Control+Q", click: () => app.quit() },
+          ],
+        },
+        {
+          label: "Affichage",
+          submenu: [
+            { role: "zoomIn", label: "Agrandir" },
+            { role: "zoomOut", label: "Réduire" },
+            { role: "resetZoom", label: "Taille normale" },
+            { type: "separator" },
+            { role: "togglefullscreen", label: "Plein écran" },
+          ],
+        },
+      ]),
+    );
   if (process.platform === "darwin")
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([
@@ -145,15 +187,7 @@ function setupUpdates(
             { role: "about" },
             { label: "Rechercher les mises à jour…", click: () => check(true) },
             { type: "separator" },
-            {
-              label: "Réglages…",
-              accelerator: "Command+,",
-              click: () => {
-                if (win.isDestroyed()) return;
-                openMain();
-                win.webContents.send("settings");
-              },
-            },
+            settings,
             { type: "separator" },
             { role: "services" },
             { type: "separator" },

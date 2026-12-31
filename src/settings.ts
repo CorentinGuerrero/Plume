@@ -1,3 +1,4 @@
+import { replaceFile, windows } from "./platform";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -39,20 +40,24 @@ export const defaults: Settings = {
   dictation: true,
   links: true,
   mcp: false,
-  capture: true,
-  captureKey: "Control+Alt+Space",
+  // On Windows, closing the window is expected to quit. And Control+Alt is
+  // also AltGr there, which French keyboards use all the time.
+  capture: !windows,
+  captureKey: windows ? "Control+Shift+Space" : "Control+Alt+Space",
   captureTo: "day",
   captureClean: true,
 };
 const choices: Partial<Record<keyof Settings, string[]>> = {
   confirm: ["always", "masked", "never"],
   budget: ["small", "medium", "large"],
-  captureKey: [
-    "Control+Alt+Space",
-    "Alt+Space",
-    "Control+Alt+N",
-    "Command+Shift+Space",
-  ],
+  captureKey: windows
+    ? ["Control+Shift+Space", "Alt+Shift+N"]
+    : [
+        "Control+Alt+Space",
+        "Alt+Space",
+        "Control+Alt+N",
+        "Command+Shift+Space",
+      ],
   captureTo: ["day", "note"],
 };
 // Characters. A token is worth about three of them in French.
@@ -97,6 +102,6 @@ export function saveSettings(root: string, patch: Partial<Settings>) {
   const file = path.join(root, "settings.json"),
     temp = file + "." + randomUUID() + ".tmp";
   fs.writeFileSync(temp, JSON.stringify(next, null, 2), { mode: 0o600 });
-  fs.renameSync(temp, file);
+  replaceFile(temp, file);
   return next;
 }

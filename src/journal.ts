@@ -1,3 +1,4 @@
+import { replaceFile } from "./platform";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -129,7 +130,7 @@ export function captures({ vault, clean, offer, done }: Steps) {
     if (!list.length) return fs.rmSync(file, { force: true });
     const temp = file + "." + randomUUID() + ".tmp";
     fs.writeFileSync(temp, JSON.stringify(list), { mode: 0o600, flush: true });
-    fs.renameSync(temp, file);
+    replaceFile(temp, file);
   }
   let running: Promise<void> | undefined;
   async function work() {

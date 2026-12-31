@@ -588,7 +588,7 @@
         <button type="button" id="settingsClose">Fermer</button>
       </div>
       <div class="settingsBody">
-        <section>
+        <section data-mac>
           <h3>Confidentialité</h3>
           <label class="pref"
             ><input type="checkbox" data-pref="online" /><span
@@ -645,7 +645,7 @@
             >
           </fieldset>
         </section>
-        <section>
+        <section data-mac>
           <h3>Consommation</h3>
           <p>
             Rien ne part vers une IA en ligne sans un clic de ta part. La dictée,
@@ -669,7 +669,7 @@
               ></span
             ></label
           >
-          <label class="pref"
+          <label class="pref" data-mac
             ><input type="checkbox" data-pref="contradictions" /><span
               >Chercher les contradictions<small
                 >Un bouton de l’assistant compare la note ouverte aux
@@ -677,7 +677,7 @@
               ></span
             ></label
           >
-          <fieldset data-needs="helper">
+          <fieldset data-needs="helper" data-mac>
             <label class="pref"
               ><input type="checkbox" data-pref="dictation" /><span
                 >Dictée<small
@@ -702,10 +702,12 @@
           <fieldset data-needs="capture">
             <label class="pref line"
               >Raccourci<select data-pref="captureKey">
-                <option value="Control+Alt+Space">⌃ ⌥ Espace</option>
-                <option value="Alt+Space">⌥ Espace</option>
-                <option value="Control+Alt+N">⌃ ⌥ N</option>
-                <option value="Command+Shift+Space">⌘ ⇧ Espace</option>
+                <option value="Control+Alt+Space" data-on="mac">⌃ ⌥ Espace</option>
+                <option value="Alt+Space" data-on="mac">⌥ Espace</option>
+                <option value="Control+Alt+N" data-on="mac">⌃ ⌥ N</option>
+                <option value="Command+Shift+Space" data-on="mac">⌘ ⇧ Espace</option>
+                <option value="Control+Shift+Space" data-on="windows">Ctrl + Maj + Espace</option>
+                <option value="Alt+Shift+N" data-on="windows">Alt + Maj + N</option>
               </select></label
             >
             <p id="prefKeyTaken" role="status" hidden>
@@ -717,7 +719,7 @@
                 <option value="note">Une nouvelle note</option>
               </select></label
             >
-            <label class="pref"
+            <label class="pref" data-mac
               ><input type="checkbox" data-pref="captureClean" /><span
                 >Nettoyer ce qui est dicté<small
                   >Ponctuation et hésitations, avec Apple Intelligence, sur ce
@@ -735,7 +737,7 @@
             >
           </fieldset>
         </section>
-        <section>
+        <section data-mac>
           <h3>Claude Code et Codex</h3>
           <label class="pref"
             ><input type="checkbox" data-pref="mcp" /><span

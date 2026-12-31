@@ -1,0 +1,54 @@
+name: Plume Windows
+on:
+  push:
+    branches: [windows]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Tests
+        id: tests
+        continue-on-error: true
+        run: npm test
+      - name: Trouver ou installer NSIS
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - run: npm run dist:windows
+      - name: Installer, essayer et désinstaller
+        run: |
+          $setup = Get-ChildItem dist/windows/Plume-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installation : $($p.ExitCode)" }
+          (Get-Item "$env:LOCALAPPDATA\Programs\Plume\Plume.exe").VersionInfo | Format-List ProductName, FileVersion
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          node scripts/windows-check.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Contrôle de l’application" }
+          Start-Process "$env:LOCALAPPDATA\Programs\Plume\Désinstaller Plume.exe" -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path "$env:LOCALAPPDATA\Programs\Plume\Plume.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Plume\Plume.exe") { throw "Désinstallation incomplète" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plume-windows
+          path: |
+            dist/windows/Plume-*.exe*
+            dist/windows/captures
+      - name: Tests réussis
+        if: steps.tests.outcome != 'success'
+        run: throw "Des tests échouent sur Windows."

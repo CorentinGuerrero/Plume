@@ -14,6 +14,7 @@ const run = require("node:util").promisify(
 );
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 import * as gh from "./github";
+import { replaceFile, reserved, toolPath } from "./platform";
 import { Images, prefix, filename } from "./images";
 const starPrefix = ".plume-star-";
 const favoriteId = (id: string) => starPrefix + path.basename(id);
@@ -23,7 +24,8 @@ const within = (id: string, root: string) =>
 const marker = ".plume-folder";
 const part = (s: string) =>
   /^[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N} _.'’()-]{0,69}$/u.test(s) &&
-  !/[. ]$/.test(s);
+  !/[. ]$/.test(s) &&
+  !reserved(s);
 const folderOK = (s: string) =>
   typeof s === "string" &&
   (!s || (s.split("/").length <= 16 && s.split("/").every(part)));
@@ -32,6 +34,7 @@ const join = (dir: string, file: string) => (dir ? dir + "/" + file : file);
 const valid = (id: string) =>
   typeof id === "string" &&
   !id.startsWith("/") &&
+  !reserved(path.basename(id)) &&
   folderOK(parent(id)) &&
   (/^\.plume-star-[a-z0-9][a-z0-9_-]{0,149}\.md$/.test(id) ||
     /^[a-z0-9][a-z0-9_-]{0,149}\.md$/.test(id.split("/").at(-1)) ||
@@ -48,7 +51,7 @@ function github(url: string): string {
 function atomic(file: string, data: string | Buffer) {
   const tmp = file + "." + randomUUID() + ".tmp";
   fs.writeFileSync(tmp, data, { mode: 0o600, flush: true });
-  fs.renameSync(tmp, file);
+  replaceFile(tmp, file);
 }
 class Vault {
   readonly root: string;
@@ -578,11 +581,12 @@ class Vault {
           encoding,
           cwd: args[0].startsWith("--work-tree") ? this.root : this.db,
           env: {
-            ...(this.useGh ? gh.env : process.env),
+            ...(this.useGh ? gh.env : { ...process.env, PATH: toolPath() }),
             GIT_TERMINAL_PROMPT: "0",
             GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o ConnectTimeout=10",
           },
           timeout: 45000,
+          windowsHide: true,
           maxBuffer: 32 * 1024 * 1024,
         },
       );
@@ -598,7 +602,7 @@ class Vault {
     const file = path.join(this.root, randomUUID() + ".blob.tmp");
     atomic(file, body);
     try {
-      return (await this.git("hash-object", "-w", "--", file)).trim();
+      return (await this.git("hash-object", "-w", "--no-filters", "--", file)).trim();
     } finally {
       fs.unlinkSync(file);
     }
