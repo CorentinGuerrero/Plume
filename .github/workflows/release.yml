@@ -76,6 +76,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd release
+          # Le DMG Intel arrive dans un sous-dossier.
+          find . -mindepth 2 -type f -exec mv {} . \;
           for sum in *.sha256; do sha256sum -c "$sum"; done
           test "$(ls *.dmg | wc -l)" -eq 2
           # Une version déjà créée à la main reçoit simplement ses fichiers.

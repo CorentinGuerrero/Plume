@@ -412,6 +412,45 @@ test("IA · nettoyage après la fermeture d’agy arrêté", async (t) => {
   }
 });
 
+test("IA · Copilot garde le compte connecté, et rien d’autre", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "plume-copilot-"));
+  const before = process.env.COPILOT_HOME;
+  process.env.COPILOT_HOME = home;
+  t.after(() => {
+    if (before === undefined) delete process.env.COPILOT_HOME;
+    else process.env.COPILOT_HOME = before;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  const account = {
+    loggedInUsers: [{ host: "https://github.com", login: "essai" }],
+    lastLoggedInUser: { host: "https://github.com", login: "essai" },
+  };
+  const { dir, find } = fakeTool(
+    t,
+    "copilot",
+    `const fs = require("fs");
+    if (process.argv[2] === "help") process.exit(1);
+    const file = process.env.COPILOT_HOME + "/config.json";
+    fs.writeFileSync(__dirname + "/vu.json", fs.existsSync(file) ? fs.readFileSync(file) : "null");
+    console.log(JSON.stringify({ type: "assistant.message", data: { content: "Fait" } }));`,
+  );
+  const ai = assistant({ ...base, find });
+  const seen = async () => {
+    await ai.aiRun({ ...request, engine: "copilot:" });
+    return JSON.parse(fs.readFileSync(path.join(dir, "vu.json"), "utf8"));
+  };
+  assert.equal(await seen(), null);
+  const file = path.join(home, "config.json");
+  fs.writeFileSync(
+    file,
+    "// Géré par Copilot\n" +
+      JSON.stringify({ ...account, trustedFolders: ["/secret"], hooks: {} }),
+  );
+  assert.deepEqual(await seen(), account);
+  fs.writeFileSync(file, "illisible");
+  assert.equal(await seen(), null);
+});
+
 test("IA · arrêt rapide même si l’outil laisse un processus ouvert", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plume-lanceur-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
