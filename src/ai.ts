@@ -231,6 +231,7 @@ export function conflicts(answer: string, body: string, found: Extract[]) {
 }
 const searchPath = [
   path.join(os.homedir(), ".local/bin"),
+  path.join(os.homedir(), "homebrew/bin"),
   "/opt/homebrew/bin",
   "/usr/local/bin",
   path.join(os.homedir(), ".claude/local"),
@@ -253,16 +254,19 @@ interface Reply {
   cut: boolean;
   model?: string;
   error?: string;
+  session?: string;
 }
 interface Tool {
   label: string;
   host: string;
   login: string;
   models: (file: string) => Promise<[id: string, label: string][]>;
-  args: (model: string) => string[];
+  args: (model: string, home: string) => string[];
   // Tools without a system prompt option receive it before the request.
   inlineSystem?: boolean;
+  setup?: (home: string) => void;
   env?: (home: string) => NodeJS.ProcessEnv;
+  clean?: (file: string, session: string) => Promise<unknown>;
   // Reads one JSON event printed by the tool.
   read: (part: any, reply: Reply, emit: (text: string) => void) => void;
 }
@@ -417,9 +421,92 @@ const tools: Record<string, Tool> = {
       if (part.type === "session.error") reply.error = part.data?.message;
     },
   },
+  agy: {
+    label: "Antigravity",
+    host: "Google",
+    login: "agy login",
+    models: async (file) =>
+      [...(await output(file, ["models"])).matchAll(/^([\w.-]+)(?:\t| {2,})(.+)$/gm)].map(
+        (m) => [m[1], m[2].trim()],
+      ),
+    // Custom agent with default tools and coding instructions stripped out.
+    setup: (home) => {
+      const dir = path.join(home, ".agents", "agents");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "plume.md"),
+        [
+          "---",
+          "name: plume",
+          "description: Assistant Plume",
+          "tools: []",
+          "excludeDefaultComponents: true",
+          "mainAgent: true",
+          "subagent: false",
+          "---",
+          system,
+        ].join("\n"),
+      );
+    },
+    args: (model, home) => [
+      "--no-server",
+      "--sandbox",
+      "--disable-slash-commands",
+      "--add-dir",
+      home,
+      "--agent",
+      "plume",
+      "--input-format",
+      "text",
+      "--output-format",
+      "stream-json",
+      "--settings",
+      JSON.stringify({
+        agentMode: "",
+        allowNonWorkspaceAccess: false,
+        toolPermission: "strict",
+        enableTerminalSandbox: true,
+        notifications: false,
+        showFeedbackSurvey: false,
+        showTips: false,
+        sharedServer: "off",
+        permissions: {
+          allow: [],
+          ask: [],
+          deny: [
+            "command(*)",
+            "read_file(*)",
+            "write_file(*)",
+            "read_url(*)",
+            "execute_url(*)",
+            "mcp(*)",
+          ],
+        },
+      }),
+      ...(model ? ["--model", model] : []),
+    ],
+    clean: (file, session) =>
+      output(file, ["conversations", "clean", "--yes", session]),
+    read: (part, reply, emit) => {
+      if (part.conversation_id) reply.session = part.conversation_id;
+      if (part.event === "init" && part.init?.model)
+        reply.model = part.init.model;
+      const step = part.event === "step_update" && part.step_update;
+      if (step?.step_type === "agent_response" && step.text_delta)
+        emit(step.text_delta);
+      if (part.event === "result" && part.result) {
+        if (part.result.conversation_id)
+          reply.session = part.result.conversation_id;
+        if (part.result.status && part.result.status !== "SUCCESS")
+          reply.error = part.result.error || "Erreur inconnue.";
+        else reply.text = part.result.response || "";
+        if (part.result.finished_reason === "print_timeout") reply.cut = true;
+      }
+    },
+  },
 };
 function explain(tool: Tool, reason: string) {
-  if (/usage limit|quota|rate.?limit/i.test(reason)) {
+  if (/usage limit|quota|rate.?limit|exhausted/i.test(reason)) {
     const at = /try again at ([^.]+)/i.exec(reason)?.[1];
     return (
       "Quota " +
@@ -604,18 +691,20 @@ export function assistant({
       home = path.join(root, "profil");
     fs.mkdirSync(cwd);
     fs.mkdirSync(home);
+    tool.setup?.(home);
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       PATH: searchPath.join(path.delimiter),
       ...tool.env?.(home),
     };
     delete env.CLAUDECODE;
+    const reply: Reply = { text: "", cut: false };
     try {
       return await new Promise<Reply>((resolve, reject) => {
-        const child = spawn(file, tool.args(model), { cwd, env, signal });
-        const reply: Reply = { text: "", cut: false };
+        const child = spawn(file, tool.args(model, home), { cwd, env, signal });
         let rest = "",
           errors = "";
+        let failure: Error, killTimer: NodeJS.Timeout;
         const read = (line: string) => {
           if (line.startsWith("{"))
             tool.read(JSON.parse(line), reply, (text) => emit(unshield(text)));
@@ -633,17 +722,31 @@ export function assistant({
           errors = (errors + chunk).slice(-2000);
         });
         child.stdin.on("error", () => {});
-        child.once("error", reject);
+        child.on("error", (error) => {
+          failure ||= error;
+          if (error.name === "AbortError" && child.pid && !killTimer)
+            killTimer = setTimeout(() => {
+              child.kill("SIGKILL");
+              // A process started by the tool can keep its output open.
+              child.stdout.destroy();
+              child.stderr.destroy();
+            }, 1000);
+        });
         child.once("close", () => {
-          if (reply.text && !reply.error)
-            resolve({ ...reply, text: unshield(reply.text) });
-          else reject(Error(explain(tool, reply.error || errors)));
+          clearTimeout(killTimer);
+          if (failure) reject(failure);
+          else if (reply.text && !reply.error) {
+            const { session: _, ...done } = reply;
+            resolve({ ...done, text: unshield(reply.text) });
+          } else reject(Error(explain(tool, reply.error || errors)));
         });
         child.stdin.end(
           shield((tool.inlineSystem ? system + "\n\n" : "") + content),
         );
       });
     } finally {
+      if (reply.session && /^[\w-]+$/.test(reply.session))
+        await tool.clean?.(file, reply.session).catch(() => {});
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
     }
   }
