@@ -22,12 +22,8 @@ function words(text: string) {
     .filter((w) => !common.has(w))
     .map((w) => (w.length > 4 ? w.replace(/(?:es|s|x)$/, "") : w));
 }
-export const titleOf = (body: string) =>
-  body
-    .trim()
-    .split("\n")[0]
-    .replace(/^#+\s*/, "")
-    .trim() || "Sans titre";
+const front: typeof frontMatter = require("./front");
+export const titleOf = front.title;
 function pieces(body: string, size = 1500) {
   const out: string[] = [];
   let piece = "";
@@ -51,8 +47,11 @@ export function extracts(question: string, notes: Source[], budget: number) {
       .length;
   const all = notes.flatMap((note, rank) => {
     const title = titleOf(note.body),
-      head = words(title + " " + note.id.replace(/[^/]*$/, ""));
-    const text = note.body.replace(/!\[([^\]]*)\]\([^)]*\)/g, "[image $1]");
+      { front: header, rest } = front.split(note.body),
+      head = words(
+        [title, note.id.replace(/[^/]*$/, ""), ...(header?.tags || [])].join(" "),
+      );
+    const text = rest.replace(/!\[([^\]]*)\]\([^)]*\)/g, "[image $1]");
     return pieces(text).map((piece, order) => {
       const list = words(piece);
       return {
@@ -115,8 +114,9 @@ function profile(note: Source & { rev?: string }): Profiled {
   const known = profiles.get(note.id);
   if (known?.rev === rev) return known;
   const title = titleOf(note.body);
-  const text = note.body
-    .replace(codeParts, " ")
+  const text = front
+    .split(note.body)
+    .rest.replace(codeParts, " ")
     .replace(/!?\[[^\]]*\]\([^)]*\)|https?:\/\/\S+|<!--[^]*?-->|\s\^[\w-]{4,}$/gm, " ");
   const counts = new Map<string, number>();
   for (const w of words(text))
@@ -136,7 +136,7 @@ export function related(
   const note = notes.find((n) => n.id === id);
   if (!note) return [];
   const own = profile(note),
-    body = note.body.replace(codeParts, " "),
+    body = front.split(note.body).rest.replace(codeParts, " "),
     key = (text: string) => text.replace(/\s+/g, " ").trim().normalize("NFC").toLowerCase();
   const cites = (text: string, title: string) =>
     [...text.matchAll(linked)].some(

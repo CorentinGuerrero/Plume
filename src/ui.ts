@@ -6,14 +6,18 @@ const joinPath = (dir: string, name: string) => (dir ? dir + "/" + name : name);
 const inside = (id: string, path: string) =>
   id === path || id.startsWith(path + "/");
 const favorite = (n: NoteRecord) => data.favorites?.includes(leaf(n.id));
-const tagsOf = (body: string) => [
-  ...new Set(
-    Array.from(
-      withoutCode(body).matchAll(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{M}\p{N}_/-]*)/gu),
-      (m) => m[1].toLowerCase(),
-    ),
-  ),
-];
+const tagsOf = (body: string) => {
+  const { front, rest } = frontMatter.split(body);
+  return [
+    ...new Set([
+      ...(front?.tags || []),
+      ...Array.from(
+        withoutCode(rest).matchAll(/(?:^|\s)#([\p{L}\p{N}_][\p{L}\p{M}\p{N}_/-]*)/gu),
+        (m) => m[1].toLowerCase(),
+      ),
+    ]),
+  ];
+};
 const views: Record<string, string> = {
   notes: "Toutes les notes",
   star: "Favoris",
@@ -417,6 +421,7 @@ function warn(message = "") {
 function setLocked(value: boolean) {
   titleInput.readOnly = value;
   editor.setOption("readOnly", value);
+  lockFront();
 }
 function job(fn: () => Promise<void>) {
   queue = queue
@@ -469,7 +474,7 @@ const ai = setupAI({
         changed();
       }
     }
-    const known = tagsOf(editor.getValue());
+    const known = tagsOf(content());
     const added = [...new Set(tags.map((t) => t.toLowerCase()))].filter(
       (t) => !known.includes(t.slice(1)),
     );
@@ -540,12 +545,7 @@ const dictate = setupDictation({
     ),
 });
 $("#dictate").onclick = dictate;
-const titleOf = (n: import("./models").Note) =>
-  n.body
-    .trim()
-    .split("\n")[0]
-    .replace(/^#+\s*/, "")
-    .trim() || "Sans titre";
+const titleOf = (n: import("./models").Note) => frontMatter.title(n.body);
 const dateLabel = (date: number) =>
   new Date(date).toLocaleDateString("fr-FR", {
     day: "numeric",
@@ -813,12 +813,16 @@ titleInput.addEventListener("change", () => {
     for (const n of data.notes) {
       // The title of a locked note must not reach a synchronized one.
       if (n.id === current?.id || (localRoot(id) && !localRoot(n.id))) continue;
-      const body = renameLinks(
-        n.body,
-        before,
-        after,
-        (name) => !!linkedNote(name, n, index),
-      );
+      // The header of a file is left as it was written.
+      const { rest } = frontMatter.split(n.body);
+      const body =
+        n.body.slice(0, n.body.length - rest.length) +
+        renameLinks(
+          rest,
+          before,
+          after,
+          (name) => !!linkedNote(name, n, index),
+        );
       if (body === n.body) continue;
       await api.save({ ...n, body });
       count++;
@@ -922,7 +926,7 @@ const openHistory = setupHistory({
 $("#openHistory").onclick = openHistory;
 const openTrash = setupTrash({
   api,
-  render: renderMarkdown,
+  render: (box, body) => renderMarkdown(box, frontMatter.readable(body)),
   title: (body) => titleOf({ body } as NoteRecord),
   run: job,
   restored: async (ids, locked) => {
@@ -952,14 +956,297 @@ let sourceSuffix = "";
 let heading = false,
   eol = "\n",
   separator = "";
+// Header of the open file, edited apart from the text.
+let front: Front | undefined,
+  // The title field shows the "title" line of the header.
+  frontTitled = false,
+  frontTitle = "",
+  frontNote = "";
+const header = () => front?.text.trim()
+  ? front.open +
+    front.text +
+    (front.close.endsWith("\n") ||
+    !(heading || (titleInput.value && !frontTitled) || tables.value() || sourceSuffix)
+      ? front.close
+      : front.close + "\n")
+  : "";
 const content = () =>
   (
-    (heading || titleInput.value
+    header() +
+    (heading || (titleInput.value && !frontTitled)
       ? "# " + titleInput.value + (separator || (tables.value() ? "\n\n" : ""))
       : "") +
     tables.value() +
     sourceSuffix
   ).replaceAll("\n", eol);
+function drawFront() {
+  $("#front").hidden = !front;
+  if (!front) return;
+  const { front: read } = frontMatter.split(header());
+  const link = $("#frontLink");
+  link.hidden = !read?.url;
+  link.title = read?.url || "";
+  link.querySelector("span").textContent = read?.url
+    ? new URL(read.url).hostname.replace(/^www\./, "")
+    : "";
+  const day = read?.date
+    ? new Date(read.date + "T12:00:00").toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "";
+  $("#frontInfo").textContent =
+    day ||
+    (read?.url
+      ? "Entête"
+      : read
+        ? "Entête · " + read.count + (read.count > 1 ? " champs" : " champ")
+        : "Entête retirée");
+}
+const frontLabels: Record<string, string> = {
+  url: "Lien",
+  link: "Lien",
+  source: "Source",
+  topic: "Sujet",
+  tags: "Étiquettes",
+  tag: "Étiquettes",
+  captured: "Capturée le",
+  clipped: "Capturée le",
+  created: "Créée le",
+  updated: "Modifiée le",
+  published: "Publiée le",
+  date: "Date",
+  author: "Auteur",
+  description: "Description",
+  aliases: "Alias",
+};
+let frontOpen = false,
+  // The text of the header instead of its fields.
+  frontRaw = false;
+function openFront(open: boolean) {
+  const toggle = $("#frontToggle");
+  frontOpen = open;
+  $("#frontPanel").hidden = !open;
+  $("#frontText").hidden = !frontRaw;
+  $("#frontFields").hidden = frontRaw;
+  toggle.classList.toggle("open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.title = open ? "Masquer l’entête" : "Afficher l’entête";
+  $("#frontMD").classList.toggle("active", frontRaw);
+  $("#frontMD").setAttribute("aria-pressed", String(frontRaw));
+}
+function frontError(text = "") {
+  $("#frontError").textContent = text;
+  $("#frontError").hidden = !text;
+}
+// "2026-12-20T17:15:55+01:00" as written there, not in the time of this Mac.
+function dateText(value: string) {
+  const m = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)/.exec(value);
+  const day = m && new Date(m[1] + "T12:00:00");
+  return day && !isNaN(day.getTime())
+    ? day.toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }) +
+        ", " +
+        m[2]
+    : value;
+}
+function drawFields() {
+  const box = $("#frontFields");
+  box.replaceChildren();
+  if (!front) return;
+  for (const { name, kind, value } of frontMatter.entries(front.text)) {
+    const key = name.toLowerCase();
+    // Already in the title field above.
+    if (key === "title" && frontTitled) continue;
+    const label =
+        key === "title" ? "Titre d’origine" : frontLabels[key] || name,
+      input = node("input"),
+      row = node("div");
+    let written = value;
+    input.dataset.field = name;
+    input.dataset.kind = kind;
+    input.setAttribute("aria-label", label);
+    if (kind === "text" && /^\d{4}-\d\d-\d\d$/.test(value)) input.type = "date";
+    input.value = dateText(value);
+    if (kind === "raw") input.title = "Se modifie avec le bouton MD";
+    if (kind === "list") input.placeholder = "Séparées par des virgules";
+    input.onfocus = () => {
+      titleBefore = titleInput.value;
+      if (!input.readOnly && input.value !== written) input.value = written;
+    };
+    input.onblur = () => (input.value = dateText(written));
+    input.oninput = () => {
+      // A date being typed is empty until it is complete.
+      if (input.type === "date" && !input.value) return;
+      written = input.value;
+      setFront(frontMatter.assign(front.text, name, written, kind));
+    };
+    const remove = button("Retirer « " + label + " »", null, () => {
+      setFront(frontMatter.assign(front.text, name));
+      leaveFront();
+    });
+    remove.append("×");
+    const text = node("span", label);
+    text.title = name;
+    row.append(text, input, remove);
+    box.append(row);
+  }
+  const add = node("input");
+  add.id = "frontAdd";
+  add.placeholder = "+ Ajouter un champ";
+  add.setAttribute("aria-label", "Nom du champ à ajouter");
+  add.oninput = () => frontError();
+  add.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    const name = add.value.trim();
+    if (!name) return;
+    if (!frontMatter.named(name))
+      return frontError("Utilise des lettres, des chiffres ou des tirets pour ce nom.");
+    const known = frontMatter
+      .entries(front.text)
+      .some((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (!known)
+      setFront(
+        frontMatter.assign(front.text, name, "", /^tags?$/i.test(name) ? "list" : "text"),
+      );
+    drawFields();
+    const made = [...box.querySelectorAll<HTMLInputElement>("[data-field]")].find(
+      (x) => x.dataset.field.toLowerCase() === name.toLowerCase(),
+    );
+    (made || titleInput).focus();
+  };
+  box.append(add);
+  lockFront();
+}
+function fillFront() {
+  const area = $("#frontText");
+  area.value = front?.text || "";
+  area.rows = Math.min(12, area.value.split("\n").length);
+  frontError();
+  drawFields();
+}
+function lockFront() {
+  const preview = $("#body").hidden,
+    locked = titleInput.readOnly || preview;
+  $("#frontText").readOnly = locked;
+  for (const input of $("#frontFields").querySelectorAll("input"))
+    input.readOnly = locked || input.dataset.kind === "raw";
+  $("#front").classList.toggle("reading", preview);
+  $("#addFront").hidden = preview || !!front;
+}
+function setFront(text: string) {
+  front.text = text;
+  const { title } = frontMatter.split(header()).front || {};
+  if (!heading && title !== undefined && (frontTitle || !titleInput.value)) {
+    titleInput.value = title;
+    frontTitle = titleInput.value;
+    frontTitled = true;
+  } else frontTitled = false;
+  drawFront();
+  changed();
+}
+// Without any field left there is no header, and it can be added again.
+function leaveFront() {
+  if (front && !front.text.trim()) front = undefined;
+  fillFront();
+  drawFront();
+  lockFront();
+}
+// A header written elsewhere and pasted at the start of a note goes to its
+// own place. Returns the text that follows it.
+function adoptFront(text: string) {
+  if (!current || front || titleInput.readOnly) return;
+  const parts = frontMatter.split(text.replace(/\r\n?/g, "\n"));
+  if (!parts.front) return;
+  let { rest } = parts;
+  front = parts.front;
+  if (!/\n$/.test(front.close)) front.close += "\n\n";
+  if (!titleInput.value) {
+    const h = rest.match(/^# ([^\n]*)(\n*)/);
+    if (h) rest = rest.slice(h[0].length);
+    heading = !!h;
+    separator = h?.[2] || "";
+    frontTitled = !h && front.title !== undefined;
+    titleInput.value = h?.[1] || (frontTitled ? front.title : "");
+    frontTitle = frontTitled ? titleInput.value : "";
+  }
+  fillFront();
+  drawFront();
+  lockFront();
+  changed();
+  return rest;
+}
+titleInput.addEventListener("paste", (e) => {
+  if (titleInput.value.slice(titleInput.selectionStart, titleInput.selectionEnd) !== titleInput.value)
+    return;
+  const text = e.clipboardData?.getData("text/plain") || "";
+  if (!frontMatter.split(text.replace(/\r\n?/g, "\n")).front) return;
+  const old = titleInput.value;
+  titleInput.value = "";
+  const rest = adoptFront(text);
+  if (rest === undefined) {
+    titleInput.value = old;
+    return;
+  }
+  e.preventDefault();
+  if (rest) editor.replaceRange(rest, { line: 0, ch: 0 }, { line: 0, ch: 0 }, "+input");
+});
+editor.on("beforeChange", (_, change) => {
+  if (change.origin !== "paste" || change.from.line || change.from.ch) return;
+  const rest = adoptFront(change.text.join("\n"));
+  if (rest !== undefined) change.update(null, null, rest.split("\n"));
+});
+$("#addFront").onclick = () => {
+  if (!current || front || titleInput.readOnly) return;
+  const now = new Date(),
+    two = (n: number) => String(n).padStart(2, "0");
+  front = frontMatter.split(
+    '---\nurl: ""\ndate: ' +
+      [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())].join("-") +
+      "\ntags: []\n---\n\n",
+  ).front;
+  frontRaw = false;
+  fillFront();
+  openFront(true);
+  drawFront();
+  lockFront();
+  changed();
+  $("#frontFields").querySelector("input").focus();
+};
+$("#frontMD").onclick = () => {
+  // Text that is not saved yet stays on screen until it is corrected.
+  if (frontRaw && $("#frontError").textContent) return $("#frontText").focus();
+  frontRaw = !frontRaw;
+  leaveFront();
+  openFront(true);
+};
+$("#frontToggle").onclick = () => openFront(!frontOpen);
+$("#frontLink").onclick = () =>
+  api.openSource($("#frontLink").title).catch((e) => warn(e.message));
+$("#frontText").onfocus = () => (titleBefore = titleInput.value);
+$("#frontText").onchange = () => {
+  // Links follow a title changed here, as they do from the title field.
+  titleInput.dispatchEvent(new Event("change"));
+  if (!$("#frontText").value.trim()) leaveFront();
+};
+$("#frontText").oninput = () => {
+  const area = $("#frontText"),
+    text = area.value;
+  area.rows = Math.min(12, text.split("\n").length);
+  const valid = !text.trim() || frontMatter.valid(text);
+  // A half-written header would no longer be one for Plume or other tools.
+  frontError(
+    valid
+      ? ""
+      : "Entête pas encore enregistrée : écris une ligne « nom: valeur » par champ.",
+  );
+  if (valid) setFront(text);
+};
 function refresh() {
   const nav = $("nav"),
     notes = visible();
@@ -983,11 +1270,8 @@ function refresh() {
       title.prepend(icon("lock"));
       b.title += " · Sur ce Mac";
     }
-    const desc = n.body
-      .trim()
-      .split("\n")
-      .slice(1)
-      .join(" ")
+    const desc = frontMatter
+      .excerpt(n.body)
       .replace(/[*_`>]/g, "")
       .trim();
     const meta = node("small", dateLabel(n.date));
@@ -1304,7 +1588,7 @@ $("#pdf").onclick = async () => {
   const button = $("#pdf");
   if (!current || button.hasAttribute("aria-busy")) return;
   const page = $("#printNote");
-  const snapshot = content();
+  const snapshot = frontMatter.readable(content());
   const title = titleInput.value || titleOf(current);
 
   button.setAttribute("aria-busy", "true");
@@ -1364,6 +1648,7 @@ function mode(preview: boolean) {
   $("#body").hidden = preview;
   if (!preview) editor.refresh();
   $("article").hidden = !preview;
+  lockFront();
   $("#write").hidden = !preview;
   $("#preview").hidden = preview;
   $("#tag").hidden = preview;
@@ -1394,7 +1679,11 @@ function select(n: import("./models").Note | undefined) {
   const normalized = raw.replaceAll("\r\n", "\n");
   const info = sourceInfo(normalized);
   sourceSuffix = info?.suffix || "";
-  const text = normalized.slice(0, normalized.length - sourceSuffix.length);
+  const parts = frontMatter.split(
+    normalized.slice(0, normalized.length - sourceSuffix.length),
+  );
+  const text = parts.rest;
+  front = parts.front;
   $("#noteSource").hidden = !info;
   $("#noteSource span").textContent = info
     ? new URL(info.url).hostname + " · " + info.date
@@ -1403,7 +1692,16 @@ function select(n: import("./models").Note | undefined) {
   const h = text.match(/^# ([^\n]*)(\n*)/);
   heading = !!h;
   separator = h?.[2] || "";
-  titleInput.value = h?.[1] || "";
+  frontTitled = !h && front?.title !== undefined;
+  titleInput.value = h?.[1] || (frontTitled ? front.title : "");
+  frontTitle = frontTitled ? titleInput.value : "";
+  fillFront();
+  if (frontNote !== n?.id) {
+    frontRaw = false;
+    openFront(false);
+  }
+  frontNote = n?.id || "";
+  drawFront();
   tables.reset();
   editor.setValue(h ? text.slice(h[0].length) : text);
   editor.clearHistory();
@@ -1444,6 +1742,11 @@ async function flush() {
   }
 }
 function changed() {
+  if (frontTitled && titleInput.value !== frontTitle) {
+    frontTitle = titleInput.value;
+    front.text = frontMatter.retitle(front.text, frontTitle);
+    if (!$("#frontError").textContent) fillFront();
+  }
   clearTimeout(pictureTimer);
   pictureTimer = setTimeout(updatePictures, 120);
   dirty = true;
