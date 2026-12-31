@@ -1,5 +1,6 @@
 const paths: Record<string, string> = {
   table: "M3 4h18v16H3zM3 9h18M3 14.5h18M10 9v11",
+  fields: "M3 4h18v16H3zM7 9h3M7 14.5h3M13 9h4.5M13 14.5h4.5",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
   unlock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 7.9-1M12 14v3",
   feather: "M3 21 17 7M6 18v-6l8-8a5 5 0 0 1 7 7l-3 3h-5l2 2-2 2Z",

@@ -77,11 +77,20 @@ function plainText(text: string) {
 function anchorKey(text: string) {
   return linkKey(plainText(text).replace(/[#^_]/g, ""));
 }
+// Number of the first line after the header.
+function textStart(body: string) {
+  const { front, rest } = frontMatter.split(body);
+  return front
+    ? body.slice(0, body.length - rest.length).split("\n").length - 1
+    : 0;
+}
 function anchorsOf(body: string) {
   const list: Anchor[] = [];
   let fence = "",
     open: Anchor;
+  const start = textStart(body);
   body.split("\n").forEach((raw, line) => {
+    if (line < start) return;
     const text = raw.trim();
     const mark = /^(?:`{3,}|~{3,})/.exec(text)?.[0];
     if (fence) {
@@ -235,10 +244,11 @@ function attachLinks(
       prefix = "[[" + (note ? linkName(note.title) : "") + "#",
       query = anchorKey(link.anchor),
       { line } = cm.getCursor();
+    const top = note ? textStart(note.body) : 0;
     const found = anchorsOf(note ? note.body : own()).filter(
       (a) =>
         // The first heading of a note is its title.
-        !(note && a.level === 1 && !a.line) &&
+        !(note && a.level === 1 && a.line === top) &&
         // Not the line being written.
         (note || line < a.line || line > a.end) &&
         anchorKey(a.text).includes(query),

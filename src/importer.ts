@@ -18,6 +18,8 @@ interface ImportItem {
   path?: string;
   originalTitle?: string;
   header?: string;
+  // "---" header of the file, kept as it is.
+  front?: string;
   assets?: Map<string, ImportFile>;
   suggestions?: string[];
 }
@@ -225,13 +227,15 @@ async function localNotes(files: ImportFile[]) {
     const raw = file.content;
     if (raw.includes("\0"))
       throw Error("Fichier binaire ou non UTF-8 : " + path);
-    const h = raw.match(/^# ([^\r\n]*)(?:\r?\n)*/);
-    const title = h?.[1] || file.name.replace(/\.[^.]+$/, "");
+    const { front, rest } = frontMatter.split(raw);
+    const h = rest.match(/^# ([^\r\n]*)(?:\r?\n)*/);
+    const title = h?.[1] || front?.title || file.name.replace(/\.[^.]+$/, "");
     notes.push({
       title,
-      body: h ? raw.slice(h[0].length) : raw,
+      body: h ? rest.slice(h[0].length) : rest,
       originalTitle: title,
       header: h?.[0] || "",
+      front: raw.slice(0, raw.length - rest.length),
       path,
       folder,
       assets,
@@ -485,7 +489,8 @@ function setupImports({ api, render, context, commit, run }: ImportOptions) {
       el("importChoose").hidden = true;
       el("importURL").value = info.url;
       el("importImages").checked = info.images;
-      const original = raw.slice(0, -info.suffix.length);
+      const whole = raw.slice(0, -info.suffix.length);
+      const original = frontMatter.split(whole).rest;
       const head = original.match(/^# ([^\n]*)\n\n/);
       const split = original.lastIndexOf(boundary);
       const before = original.slice(
@@ -509,6 +514,9 @@ function setupImports({ api, render, context, commit, run }: ImportOptions) {
           copy: result.edited || split < 0 || !head,
         };
         item.title = head?.[1] || item.title;
+        // A header added since the import stays above the new text.
+        item.front = whole.slice(0, whole.length - original.length);
+        item.header = head?.[0] || "";
         ready([item]);
         el("importNotice").textContent = info.url;
         const diff = el("sourceDiff");
@@ -574,13 +582,27 @@ function setupImports({ api, render, context, commit, run }: ImportOptions) {
             message,
           );
           missed += result.missed;
+          const { front } = frontMatter.split(item.front || "");
+          // The title is already in the header of the file.
+          const inFront = !item.url && !!front?.title && !item.header;
           const header =
-            !item.url &&
-            item.originalTitle === item.title &&
-            (item.header || item.body.startsWith("---"))
+            inFront ||
+            (!item.url &&
+              item.originalTitle === item.title &&
+              (item.header || item.body.startsWith("---")))
               ? item.header
               : "# " + item.title.trim() + "\n\n";
-          let body = header + result.body;
+          const top =
+            inFront && item.originalTitle !== item.title
+              ? front.open +
+                frontMatter.retitle(front.text, item.title.trim()) +
+                front.close
+              : item.front || "";
+          let body =
+            top +
+            (top && !top.endsWith("\n") && header + result.body ? "\n" : "") +
+            header +
+            result.body;
           if (item.url) {
             const { hash } = await api.compareSource({
               before: result.body,

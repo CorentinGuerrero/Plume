@@ -1021,6 +1021,130 @@ article img {
 #noteSource #openSource:hover {
   color: var(--accent);
 }
+#front {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+#front > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#front button {
+  gap: 5px;
+  padding: 4px 6px;
+}
+#frontLink {
+  margin-left: -6px;
+  min-width: 0;
+  flex-shrink: 1;
+}
+#frontLink[hidden] + #frontToggle {
+  margin-left: -6px;
+}
+#frontLink span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#front svg {
+  width: 13px;
+  height: 13px;
+}
+#frontToggle i {
+  transition: transform 0.15s;
+}
+#frontToggle.open i {
+  transform: rotate(90deg);
+}
+#frontPanel {
+  position: relative;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--rail);
+}
+#frontPanel[hidden],
+#front.reading #frontAdd {
+  display: none;
+}
+#frontFields > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+#frontFields > div > span {
+  width: 110px;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#frontFields input {
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+#frontFields > div input {
+  flex: 1;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+#frontFields input[type="date"] {
+  flex: none;
+}
+.dark #frontFields input[type="date"] {
+  color-scheme: dark;
+}
+#frontFields input:not(:read-only):is(:hover, :focus) {
+  background: var(--hover);
+}
+#frontFields > div button {
+  opacity: 0;
+  font-size: 15px;
+  line-height: 1;
+}
+#frontFields > div:is(:hover, :focus-within) button {
+  opacity: 1;
+}
+#front.reading #frontFields > div button {
+  visibility: hidden;
+}
+#frontAdd {
+  margin-left: -6px;
+  width: 170px;
+}
+#frontMD {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  font-size: 11px;
+}
+#frontMD.active {
+  color: var(--accent);
+}
+#frontText {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 2px 40px 2px 0;
+  font:
+    12px/1.65 ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--ink);
+  resize: none;
+}
+#frontText[hidden] {
+  display: none;
+}
+#frontError {
+  margin: 6px 0 0;
+  color: var(--accent);
+}
 #newNoteGroup {
   display: flex;
   align-items: stretch;
