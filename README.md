@@ -107,6 +107,7 @@ Pour les imports web, écris sous **Mes annotations**. Le bouton **Actualiser** 
 - **Claude** avec [Claude Code](https://claude.com/claude-code). Le texte est envoyé à Anthropic.
 - **Codex** avec [Codex CLI](https://developers.openai.com/codex/cli). Le texte est envoyé à OpenAI.
 - **Copilot** avec [Copilot CLI](https://github.com/github/copilot-cli). Le texte est envoyé à GitHub.
+- **Antigravity** avec [Antigravity CLI](https://antigravity.google/product/antigravity-cli) (`agy`). Le texte est envoyé à Google.
 - **Apple Intelligence**, le modèle intégré à macOS 26 ou plus récent, sur un Mac compatible. Active-le dans **Réglages Système → Apple Intelligence et Siri**. Il ne demande ni compte ni installation, et le texte reste sur le Mac.
 - **Ollama** avec chacun de tes modèles. L’application Ollama doit être ouverte. Les modèles locaux gardent le texte sur le Mac. Ceux hébergés par Ollama sont signalés « en ligne ».
 
@@ -120,7 +121,7 @@ Sélectionne un passage, ou rien pour traiter toute la note, puis choisis **Reli
 - Rien n’est envoyé avant un clic sur une action. Seuls le texte traité, le titre et ta demande sont transmis, ou les extraits de notes pour une question au carnet. Les images ne le sont pas.
 - Une note gardée sur ce Mac n’est accessible qu’à Apple Intelligence et aux modèles Ollama locaux.
 - Apple Intelligence convient aux tâches courtes : relire, résumer, trouver un titre, mettre en forme une dictée. Il accepte environ 5 500 caractères à la fois pour une relecture, peut oublier un passage ou mal résumer un fait, et ne cherche pas les contradictions.
-- Claude, Codex et Copilot sont lancés dans un dossier vide, sans accès au terminal, à tes fichiers ni à tes extensions, même si une note le demande.
+- Claude, Codex, Copilot et Antigravity sont lancés dans un dossier vide, sans accès au terminal, à tes fichiers ni à tes extensions, même si une note le demande.
 - Une IA peut se tromper. Vérifie les faits, surtout avec un petit modèle local.
 
 ### Ce qui part, et ce qui reste
