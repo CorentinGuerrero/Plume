@@ -2104,6 +2104,9 @@ input[type="checkbox"] {
   }
 }
 /* Not available on Windows yet. */
+small b[data-mac] {
+  font-weight: inherit;
+}
 .windows [data-mac] {
   display: none !important;
 }

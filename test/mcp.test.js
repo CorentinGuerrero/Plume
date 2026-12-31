@@ -63,7 +63,7 @@ test("carnet pour Claude Code et Codex : échange réel sur l’entrée standard
   assert.equal(by(3).error.code, -32601);
   assert.equal(by(null).error.code, -32700);
 });
-test("connexion d’un outil : ancienne entrée remplacée, erreurs lisibles", async (t) => {
+test("connexion d’un outil : ancienne entrée remplacée, erreurs lisibles", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const { root } = book(t);
   const file = path.join(root, "outil"),
     log = path.join(root, "journal");

@@ -58,7 +58,7 @@ test("filtre · noms, mots choisis, reprise de la réponse même découpée", ()
   assert.equal(open.mask("a@b.fr c@d.fr"), "a@b.fr ⟦E-mail 2⟧");
 });
 
-test("envoi · l’aperçu correspond à ce qui part, la réponse retrouve ses vraies valeurs", async (t) => {
+test("envoi · l’aperçu correspond à ce qui part, la réponse retrouve ses vraies valeurs", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const dir = folder(t),
     file = path.join(dir, "claude");
   fs.writeFileSync(

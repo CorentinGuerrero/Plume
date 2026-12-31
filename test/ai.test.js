@@ -56,7 +56,7 @@ const base = { isPrivate: () => false, progress() {}, find: () => undefined,
   apple: { ready: async () => false },
 };
 
-test("IA · outils puis modèles, locaux et en ligne distingués", async (t) => {
+test("IA · outils puis modèles, locaux et en ligne distingués", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const ollama = await fakeOllama(t, () => {});
   const codex = fakeTool(
     t,
@@ -168,7 +168,7 @@ test("IA · une note locale ne part jamais en ligne", async (t) => {
   assert.equal(text, "Bonjour.");
 });
 
-test("IA · Claude sans outil, dossier vide et mentions de fichiers neutralisées", async (t) => {
+test("IA · Claude sans outil, dossier vide et mentions de fichiers neutralisées", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const { dir, find } = fakeTool(
     t,
     "claude",
@@ -210,7 +210,7 @@ test("IA · Claude sans outil, dossier vide et mentions de fichiers neutralisée
   assert(!fs.existsSync(seen.cwd));
 });
 
-test("IA · Codex, Copilot et Antigravity bridés, réponse et modèle lus", async (t) => {
+test("IA · Codex, Copilot et Antigravity bridés, réponse et modèle lus", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const record = `const fs = require("fs");
     if (["debug", "help", "models"].includes(process.argv[2])) process.exit(1);
     if (process.argv[2] === "conversations") {
@@ -322,7 +322,7 @@ test("IA · Codex, Copilot et Antigravity bridés, réponse et modèle lus", asy
   );
 });
 
-test("IA · erreurs lisibles, arrêt et délai libèrent le moteur", async (t) => {
+test("IA · erreurs lisibles, arrêt et délai libèrent le moteur", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const offline = { ...base, ollama: "http://127.0.0.1:9" };
   const login = fakeTool(
     t,
@@ -353,7 +353,7 @@ test("IA · erreurs lisibles, arrêt et délai libèrent le moteur", async (t) =
   );
 });
 
-test("IA · nettoyage après la fermeture d’agy arrêté", async (t) => {
+test("IA · nettoyage après la fermeture d’agy arrêté", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   for (const [mode, stubborn] of [
     ["stop", false],
     ["timeout", false],
@@ -412,7 +412,7 @@ test("IA · nettoyage après la fermeture d’agy arrêté", async (t) => {
   }
 });
 
-test("IA · Copilot garde le compte connecté, et rien d’autre", async (t) => {
+test("IA · Copilot garde le compte connecté, et rien d’autre", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "plume-copilot-"));
   const before = process.env.COPILOT_HOME;
   process.env.COPILOT_HOME = home;
@@ -451,7 +451,7 @@ test("IA · Copilot garde le compte connecté, et rien d’autre", async (t) => 
   assert.equal(await seen(), null);
 });
 
-test("IA · arrêt rapide même si l’outil laisse un processus ouvert", async (t) => {
+test("IA · arrêt rapide même si l’outil laisse un processus ouvert", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plume-lanceur-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, "copilot");
@@ -521,7 +521,7 @@ test("IA · nettoyage, consignes et différences", () => {
   assert(parts.some((p) => p.added && p.value === "chien"));
 });
 
-test("IA · question au carnet, cadenas écartés en ligne et sources numérotées", async (t) => {
+test("IA · question au carnet, cadenas écartés en ligne et sources numérotées", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   let sent = "";
   const ollama = await fakeOllama(t, (body, res) => {
     sent = body.messages[1].content;
@@ -613,7 +613,7 @@ test("IA · Apple Intelligence : local, limité et jamais trompeur", async () =>
   assert.deepEqual(await off.aiEngines(), []);
   await assert.rejects(off.aiRun(req), /plus disponible/);
 });
-test("IA · dialogue avec l’outil d’Apple Intelligence", async (t) => {
+test("IA · dialogue avec l’outil d’Apple Intelligence", { skip: process.platform === "win32" && "IA pas encore disponible sur Windows" }, async (t) => {
   const { hasAppleModel, writeWithApple } = require("../build/helper");
   const script = (body) => fakeTool(t, "outil", body).find("outil");
   const line = (x) => "console.log(" + JSON.stringify(JSON.stringify(x)) + ");";

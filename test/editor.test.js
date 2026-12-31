@@ -2,7 +2,7 @@ const { JSDOM } = require("jsdom"),
   fs = require("fs"),
   assert = require("node:assert/strict");
 const { Vault } = require("../build/vault"),
-  v = new Vault(fs.mkdtempSync("/tmp/plume-ui-"));
+  v = new Vault(fs.mkdtempSync(require("path").join(require("os").tmpdir(), "plume-ui-")));
 const dom = new JSDOM(fs.readFileSync("index.html", "utf8"), {
   url: "https://localhost",
   runScripts: "outside-only",

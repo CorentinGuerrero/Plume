@@ -15,8 +15,13 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
     keys = new Set(),
     trays = new Set();
   const mainFrame = {};
+  const windows = process.platform === "win32",
+    [first, taken, third] = windows
+      ? ["Control+Shift+Space", "Alt+Shift+N", "Control+Shift+Space"]
+      : ["Control+Alt+Space", "Alt+Space", "Control+Alt+N"];
   const app = Object.assign(new EventEmitter(), {
     setName() {},
+    setAppUserModelId() {},
     requestSingleInstanceLock: () => true,
     whenReady: () => Promise.resolve(),
     getPath: () => root,
@@ -59,16 +64,22 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
       }
     },
     globalShortcut: {
-      register: (key) => key !== "Alt+Space" && !!keys.add(key),
+      register: (key) => key !== taken && !!keys.add(key),
       unregister: (key) => keys.delete(key),
       unregisterAll() {},
     },
-    nativeImage: { createFromPath: (file) => (assert(fs.existsSync(file)), { setTemplateImage() {} }) },
+    nativeImage: { createFromPath: (file) => (assert(fs.existsSync(file)), {
+      setTemplateImage() {},
+      resize() {
+        return this;
+      },
+    }) },
     screen: {},
     Tray: class {
       constructor() {
         trays.add(this);
       }
+      on() {}
       setToolTip() {}
       setContextMenu() {}
       destroy() {
@@ -119,20 +130,23 @@ test("Electron simulé · le pont compilé relie le choix du fichier et l’impr
   for (const name of handlers.keys())
     if (name.startsWith("capture:"))
       assert.throws(() => handlers.get(name)({ senderFrame: mainFrame }, {}), /refusé/);
-  assert.deepEqual([...keys], ["Control+Alt+Space"]);
+  // On Windows, the capture waits to be turned on.
+  if (windows) {
+    assert.equal(keys.size + trays.size, 0);
+    await bridge.saveSettings({ capture: true });
+  }
+  assert.deepEqual([...keys], [first]);
   assert.equal(trays.size, 1);
-  let state = await bridge.saveSettings({ captureKey: "Alt+Space" });
+  let state = await bridge.saveSettings({ captureKey: taken });
   assert.equal(state.captureTaken, true);
   assert.equal(keys.size, 0);
-  state = await bridge.saveSettings({ captureKey: "Control+Alt+N" });
+  state = await bridge.saveSettings({ captureKey: third });
   assert.equal(state.captureTaken, false);
 
   // Closing keeps Plume ready. Without the capture, or when leaving, it ends.
-  if (process.platform === "darwin") {
-    window.close();
-    assert.equal(window.hidden, true);
-    assert(!sent.some(([name]) => name === "flush"));
-  }
+  window.close();
+  assert.equal(window.hidden, true);
+  assert(!sent.some(([name]) => name === "flush"));
   await bridge.saveSettings({ capture: false });
   assert.equal(keys.size + trays.size, 0);
   window.close();
